@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -58,6 +59,7 @@ import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
 import com.jkhx.player.shared.ui.theme.SuccessGreen
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -99,7 +101,7 @@ fun AuxServicesSettingsScreen(
     var tmdbTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     suspend fun runTmdbTest(key: String) {
-        val clean = key.trim()
+        val clean = key.filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }
         if (clean.isBlank()) {
             tmdbTestResult = false to "Chưa nhập TMDB API Key"
             return
@@ -108,9 +110,18 @@ fun AuxServicesSettingsScreen(
         val start = currentTimeMillis()
         tmdbTestResult = runCatching {
             withTimeout(8_000L) {
-                val resp = container.imageHttpClient.get(
-                    "https://api.themoviedb.org/3/configuration?api_key=${encodeUrlComponent(clean)}"
-                )
+                val resp = if (clean.startsWith("eyJ")) {
+                    container.imageHttpClient.get("https://api.themoviedb.org/3/configuration") {
+                        header("Authorization", "Bearer $clean")
+                        header("Accept", "application/json")
+                    }
+                } else {
+                    container.imageHttpClient.get(
+                        "https://api.themoviedb.org/3/configuration?api_key=${encodeUrlComponent(clean)}"
+                    ) {
+                        header("Accept", "application/json")
+                    }
+                }
                 val ms = currentTimeMillis() - start
                 if (resp.status.isSuccess()) {
                     true to "${strings.serverOnline} (${ms}ms)"
@@ -278,6 +289,13 @@ fun AuxServicesSettingsScreen(
                                 onValueChange = { torrUrl = it },
                                 label = { Text(strings.torrServerUrlLabel) },
                                 singleLine = true,
+                                trailingIcon = {
+                                    if (torrUrl.isNotEmpty()) {
+                                        IconButton(onClick = { torrUrl = "" }) {
+                                            Icon(Icons.Default.Clear, contentDescription = null)
+                                        }
+                                    }
+                                },
                                 keyboardOptions = KeyboardOptions(
                                     autoCorrectEnabled = false,
                                     keyboardType = KeyboardType.Uri,
@@ -328,6 +346,13 @@ fun AuxServicesSettingsScreen(
                                 onValueChange = { stremioUrl = it },
                                 label = { Text(strings.stremioServerUrlLabel) },
                                 singleLine = true,
+                                trailingIcon = {
+                                    if (stremioUrl.isNotEmpty()) {
+                                        IconButton(onClick = { stremioUrl = "" }) {
+                                            Icon(Icons.Default.Clear, contentDescription = null)
+                                        }
+                                    }
+                                },
                                 keyboardOptions = KeyboardOptions(
                                     autoCorrectEnabled = false,
                                     keyboardType = KeyboardType.Uri,
@@ -535,6 +560,13 @@ fun AuxServicesSettingsScreen(
                             onValueChange = { tmdbKey = it },
                             label = { Text(strings.tmdbApiKeyLabel) },
                             singleLine = true,
+                            trailingIcon = {
+                                if (tmdbKey.isNotEmpty()) {
+                                    IconButton(onClick = { tmdbKey = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = null)
+                                    }
+                                }
+                            },
                             keyboardOptions = KeyboardOptions(
                                 autoCorrectEnabled = false,
                                 imeAction = ImeAction.Done
@@ -632,6 +664,13 @@ fun AuxServicesSettingsScreen(
                             onValueChange = { ttsEndpoint = it },
                             label = { Text(strings.ttsGatewayEndpointLabel) },
                             singleLine = true,
+                            trailingIcon = {
+                                if (ttsEndpoint.isNotEmpty()) {
+                                    IconButton(onClick = { ttsEndpoint = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = null)
+                                    }
+                                }
+                            },
                             keyboardOptions = KeyboardOptions(
                                 autoCorrectEnabled = false,
                                 keyboardType = KeyboardType.Uri,

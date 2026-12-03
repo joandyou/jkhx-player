@@ -207,9 +207,12 @@ class JkhxAppContainer private constructor() {
     fun getVoiceoverDuckingPercent(): Int = SettingsStore.getInt(KEY_VOICEOVER_DUCKING_PCT, 35).coerceIn(10, 80)
     fun setVoiceoverDuckingPercent(percent: Int) = SettingsStore.putInt(KEY_VOICEOVER_DUCKING_PCT, percent.coerceIn(10, 80))
 
-    fun getTmdbApiKey(): String = SettingsStore.getString(KEY_TMDB_API_KEY, "")
+    private fun sanitizeToken(raw: String): String =
+        raw.filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }
+
+    fun getTmdbApiKey(): String = sanitizeToken(SettingsStore.getString(KEY_TMDB_API_KEY, ""))
     fun setTmdbApiKey(key: String) {
-        val clean = key.trim()
+        val clean = sanitizeToken(key)
         SettingsStore.putString(KEY_TMDB_API_KEY, clean)
         TmdbConfig.apiKey = clean
     }

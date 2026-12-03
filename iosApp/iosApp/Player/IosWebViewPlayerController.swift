@@ -53,6 +53,7 @@ final class IosWebViewPlayerSession: NSObject, IosPlayerSessionHandle, WKNavigat
     ) {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.isDestroyed else { return }
+            UIApplication.shared.isIdleTimerDisabled = true
             self.listener.onStateChanged(
                 positionMs: 0,
                 durationMs: 0,
@@ -172,6 +173,7 @@ final class IosWebViewPlayerSession: NSObject, IosPlayerSessionHandle, WKNavigat
         if isDestroyed { return }
         isDestroyed = true
         DispatchQueue.main.async { [weak webView] in
+            UIApplication.shared.isIdleTimerDisabled = false
             webView?.stopLoading()
             webView?.navigationDelegate = nil
             webView?.loadHTMLString("", baseURL: nil)

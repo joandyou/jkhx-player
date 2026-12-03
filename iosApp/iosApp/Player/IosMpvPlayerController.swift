@@ -5,8 +5,38 @@ import Metal
 import Libmpv
 import JkhxShared
 
+final class MpvMetalLayer: CAMetalLayer {
+    var preferredDrawableSize: CGSize?
+
+    private func commitOffMainThread(_ change: () -> Void) {
+        if Thread.isMainThread {
+            change()
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        change()
+        CATransaction.commit()
+    }
+
+    override var drawableSize: CGSize {
+        get { return super.drawableSize }
+        set {
+            guard Int(newValue.width) > 1 && Int(newValue.height) > 1 else { return }
+            if let preferred = preferredDrawableSize,
+               newValue.width < preferred.width || newValue.height < preferred.height {
+                commitOffMainThread { super.drawableSize = preferred }
+                return
+            }
+            commitOffMainThread { super.drawableSize = newValue }
+        }
+    }
+}
+
 final class MpvMetalContainerView: UIView {
-    let metalLayer = CAMetalLayer()
+    override class var layerClass: AnyClass { MpvMetalLayer.self }
+    var metalLayer: MpvMetalLayer { layer as! MpvMetalLayer }
+
     private var lastDrawableSize: CGSize = .zero
     private var explicitSize: CGSize? = nil
     private var pendingLayoutWorkItems: [DispatchWorkItem] = []
@@ -20,10 +50,7 @@ final class MpvMetalContainerView: UIView {
         metalLayer.framebufferOnly = true
         metalLayer.backgroundColor = UIColor.black.cgColor
         metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.anchorPoint = .zero
-        metalLayer.position = .zero
         metalLayer.contentsGravity = .resize
-        layer.addSublayer(metalLayer)
     }
 
     required init?(coder: NSCoder) {
@@ -95,9 +122,7 @@ final class MpvMetalContainerView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         metalLayer.contentsScale = scale
-        metalLayer.position = .zero
-        metalLayer.frame = targetRect
-        metalLayer.bounds = targetRect
+        metalLayer.preferredDrawableSize = newDrawableSize
         let changed = newDrawableSize != lastDrawableSize || metalLayer.drawableSize != newDrawableSize
         if changed {
             metalLayer.drawableSize = newDrawableSize
@@ -415,6 +440,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         )
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.isDestroyed else { return }
+            UIApplication.shared.isIdleTimerDisabled = playing
             self.listener.onStateChanged(
                 positionMs: pos,
                 durationMs: dur,
@@ -648,6 +674,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         nowPlaying?.invalidate()
         nowPlaying = nil
         DispatchQueue.main.async { [weak self] in
+            UIApplication.shared.isIdleTimerDisabled = false
             self?.view.cancelPendingLayout()
         }
 
