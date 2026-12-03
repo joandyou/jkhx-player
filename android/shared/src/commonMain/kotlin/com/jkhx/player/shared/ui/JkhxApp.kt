@@ -33,10 +33,13 @@ import com.jkhx.player.core.model.EpisodeServer
 import com.jkhx.player.core.model.EpisodeStream
 import com.jkhx.player.core.model.MovieDetail
 import com.jkhx.player.shared.app.JkhxAppContainer
+import com.jkhx.player.shared.ui.components.glass.FloatingGlassBottomBar
+import com.jkhx.player.shared.ui.components.glass.LocalGlassUiEnabled
 import com.jkhx.player.shared.ui.i18n.AppLanguage
 import com.jkhx.player.shared.ui.i18n.EnglishStrings
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.i18n.VietnameseStrings
+import com.jkhx.player.shared.ui.screens.AuxServicesSettingsScreen
 import com.jkhx.player.shared.ui.screens.DetailScreen
 import com.jkhx.player.shared.ui.screens.HomeScreen
 import com.jkhx.player.shared.ui.screens.LibraryScreen
@@ -97,6 +100,7 @@ sealed interface AppRoute {
         val allStreams: List<SharedStreamOption>
     ) : AppRoute
 
+    data object AuxServices : AppRoute
     data object Diagnostics : AppRoute
 }
 
@@ -108,6 +112,7 @@ fun JkhxApp(
     val container = remember { JkhxAppContainer.shared }
     val themeMode by container.themeMode.collectAsState()
     val language by container.language.collectAsState()
+    val glassUiEnabled by container.glassUiEnabled.collectAsState()
 
     LaunchedEffect(Unit) {
         container.initializeIfNeeded()
@@ -136,7 +141,10 @@ fun JkhxApp(
     }
 
     JkhxSharedTheme(themeMode = themeMode) {
-        CompositionLocalProvider(LocalAppStrings provides strings) {
+        CompositionLocalProvider(
+            LocalAppStrings provides strings,
+            LocalGlassUiEnabled provides glassUiEnabled
+        ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background
@@ -144,6 +152,10 @@ fun JkhxApp(
                 val topRoute = routeStack.lastOrNull()
                 if (topRoute != null) {
                     when (topRoute) {
+                        is AppRoute.AuxServices -> AuxServicesSettingsScreen(
+                            container = container,
+                            onBack = { popRoute() }
+                        )
                         is AppRoute.Diagnostics -> Phase0DiagnosticsApp(
                             appVersion = appVersion,
                             onShareLogs = onShareLogs,
@@ -245,24 +257,32 @@ fun JkhxApp(
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
                         bottomBar = {
-                            NavigationBar(
-                                modifier = Modifier.navigationBarsPadding(),
-                                containerColor = MaterialTheme.colorScheme.surface
-                            ) {
-                                val navItems: List<Triple<JkhxTab, String, ImageVector>> = listOf(
-                                    Triple(JkhxTab.HOME, strings.navHome, Icons.Default.Home),
-                                    Triple(JkhxTab.SEARCH, strings.navSearch, Icons.Default.Search),
-                                    Triple(JkhxTab.LIBRARY, strings.navLibrary, Icons.Default.Bookmarks),
-                                    Triple(JkhxTab.PLUGINS, strings.navPlugins, Icons.Default.Extension),
-                                    Triple(JkhxTab.SETTINGS, strings.navSettings, Icons.Default.Settings)
+                            val navItems: List<Triple<JkhxTab, String, ImageVector>> = listOf(
+                                Triple(JkhxTab.HOME, strings.navHome, Icons.Default.Home),
+                                Triple(JkhxTab.SEARCH, strings.navSearch, Icons.Default.Search),
+                                Triple(JkhxTab.LIBRARY, strings.navLibrary, Icons.Default.Bookmarks),
+                                Triple(JkhxTab.PLUGINS, strings.navPlugins, Icons.Default.Extension),
+                                Triple(JkhxTab.SETTINGS, strings.navSettings, Icons.Default.Settings)
+                            )
+                            if (glassUiEnabled) {
+                                FloatingGlassBottomBar(
+                                    items = navItems,
+                                    selected = currentTab,
+                                    onSelect = { currentTab = it }
                                 )
-                                navItems.forEach { (tab, label, icon) ->
-                                    NavigationBarItem(
-                                        selected = currentTab == tab,
-                                        onClick = { currentTab = tab },
-                                        icon = { Icon(icon, contentDescription = label) },
-                                        label = { Text(label, maxLines = 1) }
-                                    )
+                            } else {
+                                NavigationBar(
+                                    modifier = Modifier.navigationBarsPadding(),
+                                    containerColor = MaterialTheme.colorScheme.surface
+                                ) {
+                                    navItems.forEach { (tab, label, icon) ->
+                                        NavigationBarItem(
+                                            selected = currentTab == tab,
+                                            onClick = { currentTab = tab },
+                                            icon = { Icon(icon, contentDescription = label) },
+                                            label = { Text(label, maxLines = 1) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -293,6 +313,7 @@ fun JkhxApp(
                                 JkhxTab.SETTINGS -> SettingsScreen(
                                     container = container,
                                     appVersion = appVersion,
+                                    onOpenAuxServices = { pushRoute(AppRoute.AuxServices) },
                                     onOpenDiagnostics = { pushRoute(AppRoute.Diagnostics) }
                                 )
                             }

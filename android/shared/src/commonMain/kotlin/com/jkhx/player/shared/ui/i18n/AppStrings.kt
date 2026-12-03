@@ -201,7 +201,25 @@ data class AppStrings(
     val googleSyncNow: String,
     val googleSyncing: String,
     val googleSignedInAs: String,
-    val googleNotSignedIn: String
+    val googleNotSignedIn: String,
+
+    // Aux Services & Polish
+    val auxServicesTitle: String,
+    val auxServicesSubtitle: String,
+    val directStreamingSection: String,
+    val serverModeTorrServer: String,
+    val serverModeStremio: String,
+    val torrServerUrlLabel: String,
+    val torrServerUserLabel: String,
+    val torrServerPassLabel: String,
+    val stremioServerUrlLabel: String,
+    val checkServerHealth: String,
+    val serverOnline: String,
+    val serverOffline: String,
+    val liquidGlassTitle: String,
+    val liquidGlassSubtitle: String,
+    val googleOauthAdvanced: String,
+    val playerRotateScreen: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -378,7 +396,24 @@ val VietnameseStrings = AppStrings(
     googleSyncNow = "Đồng bộ ngay",
     googleSyncing = "Đang đồng bộ...",
     googleSignedInAs = "Đã kết nối",
-    googleNotSignedIn = "Chưa đăng nhập"
+    googleNotSignedIn = "Chưa đăng nhập",
+
+    auxServicesTitle = "Tùy chỉnh nâng cao",
+    auxServicesSubtitle = "Phát trực tiếp (TorrServer / Stremio Server) & Dịch vụ AI",
+    directStreamingSection = "Phát trực tiếp (Torrent / P2P)",
+    serverModeTorrServer = "TorrServer",
+    serverModeStremio = "Stremio Server",
+    torrServerUrlLabel = "URL TorrServer (vd: http://192.168.1.10:8090)",
+    torrServerUserLabel = "Tài khoản (tuỳ chọn)",
+    torrServerPassLabel = "Mật khẩu (tuỳ chọn)",
+    stremioServerUrlLabel = "URL Stremio Server (vd: http://127.0.0.1:11470)",
+    checkServerHealth = "Kiểm tra kết nối",
+    serverOnline = "Đang hoạt động",
+    serverOffline = "Không kết nối được",
+    liquidGlassTitle = "Chế độ Kính lỏng (Liquid Glass)",
+    liquidGlassSubtitle = "Thanh điều hướng nổi & bề mặt kính mờ viền gương",
+    googleOauthAdvanced = "Cấu hình OAuth Client ID tuỳ chỉnh",
+    playerRotateScreen = "Xoay"
 )
 
 val EnglishStrings = AppStrings(
@@ -555,7 +590,24 @@ val EnglishStrings = AppStrings(
     googleSyncNow = "Sync Now",
     googleSyncing = "Syncing...",
     googleSignedInAs = "Connected as",
-    googleNotSignedIn = "Not signed in"
+    googleNotSignedIn = "Not signed in",
+
+    auxServicesTitle = "Advanced Services",
+    auxServicesSubtitle = "Direct Streaming (TorrServer / Stremio Server) & AI Services",
+    directStreamingSection = "Direct Streaming (Torrent / P2P)",
+    serverModeTorrServer = "TorrServer",
+    serverModeStremio = "Stremio Server",
+    torrServerUrlLabel = "TorrServer URL (e.g. http://192.168.1.10:8090)",
+    torrServerUserLabel = "Username (optional)",
+    torrServerPassLabel = "Password (optional)",
+    stremioServerUrlLabel = "Stremio Server URL (e.g. http://127.0.0.1:11470)",
+    checkServerHealth = "Check Health",
+    serverOnline = "Online",
+    serverOffline = "Offline",
+    liquidGlassTitle = "Liquid Glass UI",
+    liquidGlassSubtitle = "Floating glass pill navigation & frosted glass surfaces",
+    googleOauthAdvanced = "Custom OAuth Client ID",
+    playerRotateScreen = "Rotate"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

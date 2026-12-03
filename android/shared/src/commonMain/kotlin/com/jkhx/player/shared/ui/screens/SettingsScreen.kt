@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
@@ -22,11 +22,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.logging.LogPlatform
 import com.jkhx.player.shared.sync.PlatformGoogleAuth
+import com.jkhx.player.shared.ui.components.glass.jkhxGlassSurface
 import com.jkhx.player.shared.ui.i18n.AppLanguage
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
@@ -58,13 +58,13 @@ import com.jkhx.player.shared.ui.theme.SharedAppTheme
 import com.jkhx.player.shared.ui.theme.SharedThemeMode
 import com.jkhx.player.shared.ui.theme.SuccessGreen
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     container: JkhxAppContainer,
     appVersion: String,
+    onOpenAuxServices: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -78,19 +78,13 @@ fun SettingsScreen(
     val currentTheme by container.themeMode.collectAsState()
     val currentLanguage by container.language.collectAsState()
     val showAdult by container.showAdult.collectAsState()
-
-    var geminiKey by remember { mutableStateOf(container.getGeminiApiKey()) }
-    var geminiModel by remember { mutableStateOf(container.getGeminiModel()) }
-    var openSubKey by remember { mutableStateOf(container.getOpenSubtitlesApiKey()) }
-    var subdlKey by remember { mutableStateOf(container.getSubdlApiKey()) }
-    var voiceoverRate by remember { mutableStateOf(container.getVoiceoverRate()) }
-    var testingGemini by remember { mutableStateOf(false) }
-    var geminiTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val glassUiEnabled by container.glassUiEnabled.collectAsState()
 
     var googleClientId by remember { mutableStateOf(container.getGoogleClientId()) }
     var googleEmail by remember { mutableStateOf(container.getGoogleEmail()) }
     var syncStatus by remember { mutableStateOf(container.getLastSyncSummary()) }
     var isSyncing by remember { mutableStateOf(false) }
+    var showAdvancedOAuth by remember { mutableStateOf(false) }
 
     fun dismissKeyboard() {
         focusManager.clearFocus()
@@ -126,9 +120,10 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(dimens.space8))
-                Card(
-                    shape = ShapeTokens.Card,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .jkhxGlassSurface(shape = ShapeTokens.Card)
                 ) {
                     Column(
                         modifier = Modifier
@@ -166,11 +161,32 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        HorizontalDivider()
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(dimens.space12)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(strings.liquidGlassTitle, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    strings.liquidGlassSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = semantic.subText
+                                )
+                            }
+                            Switch(
+                                checked = glassUiEnabled,
+                                onCheckedChange = { container.setGlassUiEnabled(it) }
+                            )
+                        }
                     }
                 }
             }
 
-            // Content
+            // Content & Aux Services
             item {
                 Text(
                     text = strings.contentSection,
@@ -178,168 +194,61 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(dimens.space8))
-                Card(
-                    shape = ShapeTokens.Card,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .jkhxGlassSurface(shape = ShapeTokens.Card)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(dimens.space16),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(dimens.space12)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.showAdultTitle, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                strings.showAdultSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = semantic.subText
-                            )
-                        }
-                        Switch(
-                            checked = showAdult,
-                            onCheckedChange = { container.setShowAdult(it) }
-                        )
-                    }
-                }
-            }
-
-            // AI Services & Subtitles
-            item {
-                Text(
-                    text = strings.aiServicesSection,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(dimens.space8))
-                Card(
-                    shape = ShapeTokens.Card,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(dimens.space16),
-                        verticalArrangement = Arrangement.spacedBy(dimens.space10)
-                    ) {
-                        OutlinedTextField(
-                            value = geminiKey,
-                            onValueChange = { geminiKey = it },
-                            label = { Text(strings.geminiApiKeyLabel) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                container.setGeminiApiKey(geminiKey)
-                                dismissKeyboard()
-                            }),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = geminiModel,
-                            onValueChange = { geminiModel = it },
-                            label = { Text(strings.geminiModelLabel) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                container.setGeminiModel(geminiModel)
-                                dismissKeyboard()
-                            }),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(dimens.space8),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(dimens.space16),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(dimens.space12)
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    dismissKeyboard()
-                                    container.setGeminiApiKey(geminiKey)
-                                    container.setGeminiModel(geminiModel)
-                                    scope.launch {
-                                        testingGemini = true
-                                        geminiTestResult = container.subtitleService.testGeminiConnection(geminiKey, geminiModel)
-                                        testingGemini = false
-                                    }
-                                },
-                                enabled = !testingGemini,
-                                shape = ShapeTokens.Button
-                            ) {
-                                if (testingGemini) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Text(strings.testConnection)
-                                }
-                            }
-                            geminiTestResult?.let { (ok, msg) ->
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(strings.showAdultTitle, style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = msg,
+                                    strings.showAdultSubtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (ok) SuccessGreen else MaterialTheme.colorScheme.error
+                                    color = semantic.subText
                                 )
                             }
+                            Switch(
+                                checked = showAdult,
+                                onCheckedChange = { container.setShowAdult(it) }
+                            )
                         }
 
-                        OutlinedTextField(
-                            value = openSubKey,
-                            onValueChange = { openSubKey = it },
-                            label = { Text(strings.openSubtitlesKeyLabel) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                container.setOpenSubtitlesApiKey(openSubKey)
-                                dismissKeyboard()
-                            }),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = subdlKey,
-                            onValueChange = { subdlKey = it },
-                            label = { Text(strings.subdlKeyLabel) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                container.setSubdlApiKey(subdlKey)
-                                dismissKeyboard()
-                            }),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        HorizontalDivider()
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenAuxServices)
+                                .padding(dimens.space16),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(dimens.space12)
                         ) {
-                            Text(strings.voiceoverRateLabel, style = MaterialTheme.typography.bodyMedium)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = {
-                                    val next = (((voiceoverRate * 10).roundToInt()) - 1).coerceIn(5, 20)
-                                    voiceoverRate = next / 10.0
-                                    container.setVoiceoverRate(voiceoverRate)
-                                }) { Text("-") }
-                                Text("${voiceoverRate}x", style = MaterialTheme.typography.labelLarge)
-                                TextButton(onClick = {
-                                    val next = (((voiceoverRate * 10).roundToInt()) + 1).coerceIn(5, 20)
-                                    voiceoverRate = next / 10.0
-                                    container.setVoiceoverRate(voiceoverRate)
-                                }) { Text("+") }
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(strings.auxServicesTitle, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    strings.auxServicesSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = semantic.subText
+                                )
                             }
-                        }
-
-                        Button(
-                            onClick = {
-                                dismissKeyboard()
-                                container.setGeminiApiKey(geminiKey)
-                                container.setGeminiModel(geminiModel)
-                                container.setOpenSubtitlesApiKey(openSubKey)
-                                container.setSubdlApiKey(subdlKey)
-                            },
-                            shape = ShapeTokens.Button,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(strings.save)
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = semantic.subText
+                            )
                         }
                     }
                 }
@@ -353,9 +262,10 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(dimens.space8))
-                Card(
-                    shape = ShapeTokens.Card,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .jkhxGlassSurface(shape = ShapeTokens.Card)
                 ) {
                     Column(
                         modifier = Modifier
@@ -363,20 +273,6 @@ fun SettingsScreen(
                             .padding(dimens.space16),
                         verticalArrangement = Arrangement.spacedBy(dimens.space10)
                     ) {
-                        OutlinedTextField(
-                            value = googleClientId,
-                            onValueChange = { googleClientId = it },
-                            label = { Text(strings.googleClientIdLabel) },
-                            placeholder = { Text(strings.googleClientIdHint) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                container.setGoogleClientId(googleClientId)
-                                dismissKeyboard()
-                            }),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
                         if (googleEmail.isBlank()) {
                             Text(strings.googleNotSignedIn, style = MaterialTheme.typography.bodySmall, color = semantic.subText)
                             Button(
@@ -451,6 +347,29 @@ fun SettingsScreen(
                             }
                         }
 
+                        TextButton(
+                            onClick = { showAdvancedOAuth = !showAdvancedOAuth },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text(strings.googleOauthAdvanced, style = MaterialTheme.typography.labelMedium)
+                        }
+
+                        if (showAdvancedOAuth) {
+                            OutlinedTextField(
+                                value = googleClientId,
+                                onValueChange = { googleClientId = it },
+                                label = { Text(strings.googleClientIdLabel) },
+                                placeholder = { Text(strings.googleClientIdHint) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = {
+                                    container.setGoogleClientId(googleClientId)
+                                    dismissKeyboard()
+                                }),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
                         if (syncStatus.isNotBlank()) {
                             Text(syncStatus, style = MaterialTheme.typography.bodySmall, color = semantic.subText)
                         }
@@ -466,9 +385,10 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(dimens.space8))
-                Card(
-                    shape = ShapeTokens.Card,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .jkhxGlassSurface(shape = ShapeTokens.Card)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(

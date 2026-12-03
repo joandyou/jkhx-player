@@ -60,5 +60,7 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<key>JKHXGoogleClientId</key>
+	<string></string>
 </dict>
 </plist>

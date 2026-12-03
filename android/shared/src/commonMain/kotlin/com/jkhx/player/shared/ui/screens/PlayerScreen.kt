@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
@@ -87,6 +90,7 @@ import com.jkhx.player.shared.subtitle.RemoteSubtitleItem
 import com.jkhx.player.shared.subtitle.SharedSrtParser
 import com.jkhx.player.shared.subtitle.SubtitleCue
 import com.jkhx.player.shared.tts.PlatformTts
+import com.jkhx.player.shared.ui.components.glass.jkhxPlayerGlass
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
@@ -150,6 +154,7 @@ fun PlayerScreen(
     var showAudioDialog by remember { mutableStateOf(false) }
     var showSubDialog by remember { mutableStateOf(false) }
     var showOnlineSubDialog by remember { mutableStateOf(false) }
+    var isLandscapeMode by remember { mutableStateOf(true) }
     var hudLabel by remember { mutableStateOf<String?>(null) }
 
     // AI Subtitles & Voiceover state
@@ -578,9 +583,10 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .background(Color.Black.copy(alpha = 0.68f))
                     .safeDrawingPadding()
-                    .padding(horizontal = dimens.space16, vertical = dimens.space8)
+                    .padding(horizontal = dimens.space12, vertical = dimens.space8)
+                    .jkhxPlayerGlass(shape = ShapeTokens.Card)
+                    .padding(horizontal = dimens.space12, vertical = dimens.space6)
             ) {
                 val duration = playbackState.durationMs.coerceAtLeast(1L)
                 val pos = playbackState.positionMs.coerceIn(0L, duration)
@@ -601,14 +607,16 @@ fun PlayerScreen(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(dimens.space8),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(dimens.space4),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = { showSpeedDialog = true }) {
                         Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("${playbackSpeed}x", color = Color.White)
+                        Text("${playbackSpeed}x", color = Color.White, maxLines = 1)
                     }
                     TextButton(onClick = {
                         val modes = listOf("fit", "fill", "16:9", "4:3")
@@ -625,19 +633,19 @@ fun PlayerScreen(
                             "4:3" -> "4:3"
                             else -> strings.playerAspectFit
                         }
-                        Text(label, color = Color.White)
+                        Text(label, color = Color.White, maxLines = 1)
                     }
                     if (audioTracks.isNotEmpty()) {
                         TextButton(onClick = { showAudioDialog = true }) {
                             Icon(Icons.Default.Audiotrack, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(strings.playerAudio, color = Color.White)
+                            Text(strings.playerAudio, color = Color.White, maxLines = 1)
                         }
                     }
                     TextButton(onClick = { showSubDialog = true }) {
                         Icon(Icons.Default.Subtitles, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.playerSubtitles, color = Color.White)
+                        Text(strings.playerSubtitles, color = Color.White, maxLines = 1)
                     }
                     TextButton(onClick = {
                         voiceoverEnabled = !voiceoverEnabled
@@ -656,8 +664,19 @@ fun PlayerScreen(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (voiceoverEnabled) strings.playerVoiceoverOn else strings.playerVoiceoverOff,
-                            color = if (voiceoverEnabled) MaterialTheme.colorScheme.primary else Color.White
+                            color = if (voiceoverEnabled) MaterialTheme.colorScheme.primary else Color.White,
+                            maxLines = 1
                         )
+                    }
+                    TextButton(onClick = {
+                        isLandscapeMode = !isLandscapeMode
+                        PlatformOrientation.setLock(
+                            if (isLandscapeMode) ScreenOrientationLock.LANDSCAPE else ScreenOrientationLock.PORTRAIT
+                        )
+                    }) {
+                        Icon(Icons.Default.ScreenRotation, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(strings.playerRotateScreen, color = Color.White, maxLines = 1)
                     }
                 }
             }

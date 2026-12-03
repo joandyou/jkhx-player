@@ -24,9 +24,12 @@ final class IosGoogleAuthDriverImpl: NSObject, IosGoogleAuthSwiftDriver, ASWebAu
     }
 
     func signIn(clientId: String, callback: IosGoogleAuthCallback) {
-        let cleanClientId = clientId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let plistClientId = (Bundle.main.infoDictionary?["JKHXGoogleClientId"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawInput = clientId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanClientId = rawInput.isEmpty ? plistClientId : rawInput
         guard !cleanClientId.isEmpty else {
-            callback.onError(message: "Google iOS Client ID is empty")
+            callback.onError(message: "Chưa cấu hình iOS Google OAuth Client ID (vào mục Tuỳ chỉnh OAuth bên dưới hoặc cấu hình khi build).")
             return
         }
 

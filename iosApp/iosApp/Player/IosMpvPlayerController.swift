@@ -7,13 +7,20 @@ import JkhxShared
 
 final class MpvMetalContainerView: UIView {
     let metalLayer = CAMetalLayer()
+    private var lastDrawableSize: CGSize = .zero
+    var onDrawableSizeChanged: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
+        clipsToBounds = true
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
         metalLayer.framebufferOnly = true
         metalLayer.backgroundColor = UIColor.black.cgColor
         metalLayer.pixelFormat = .bgra8Unorm
+        metalLayer.anchorPoint = .zero
+        metalLayer.position = .zero
+        metalLayer.contentsGravity = .resizeAspect
         layer.addSublayer(metalLayer)
     }
 
@@ -21,18 +28,37 @@ final class MpvMetalContainerView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        syncMetalLayer()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let scale = window?.screen.scale ?? UIScreen.main.scale
+        syncMetalLayer()
+    }
+
+    private func syncMetalLayer() {
+        guard bounds.width > 1, bounds.height > 1 else { return }
+        let scale = window?.screen.nativeScale ?? UIScreen.main.nativeScale
+        let newDrawableSize = CGSize(
+            width: (bounds.width * scale).rounded(.toNearestOrAwayFromZero),
+            height: (bounds.height * scale).rounded(.toNearestOrAwayFromZero)
+        )
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        metalLayer.frame = bounds
         metalLayer.contentsScale = scale
-        metalLayer.drawableSize = CGSize(
-            width: max(1, bounds.width * scale),
-            height: max(1, bounds.height * scale)
-        )
+        metalLayer.position = .zero
+        metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
+        let changed = newDrawableSize != lastDrawableSize
+        if changed {
+            metalLayer.drawableSize = newDrawableSize
+            lastDrawableSize = newDrawableSize
+        }
         CATransaction.commit()
+        if changed {
+            onDrawableSizeChanged?()
+        }
     }
 }
 
@@ -73,6 +99,12 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         )
         configureAudioSession()
         setupMpv()
+        view.onDrawableSizeChanged = { [weak self] in
+            self?.commandQueue.async { [weak self] in
+                guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+                self.sendCommand(handle, ["osd-overlay", "1", "ass-events", ""])
+            }
+        }
     }
 
     deinit {

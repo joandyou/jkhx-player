@@ -33,6 +33,12 @@ private const val KEY_GDRIVE_EMAIL = "jkhx_gdrive_email"
 private const val KEY_GDRIVE_ACCESS_TOKEN = "jkhx_gdrive_access_token"
 private const val KEY_GDRIVE_REFRESH_TOKEN = "jkhx_gdrive_refresh_token"
 private const val KEY_GDRIVE_LAST_SYNC = "jkhx_gdrive_last_sync"
+private const val KEY_GLASS_UI_ENABLED = "jkhx_shared_glass_ui"
+private const val KEY_STREAMING_ENGINE_MODE = "jkhx_streaming_engine_mode"
+private const val KEY_TORRSERVER_URL = "jkhx_torrserver_url"
+private const val KEY_TORRSERVER_USER = "jkhx_torrserver_user"
+private const val KEY_TORRSERVER_PASS = "jkhx_torrserver_pass"
+private const val KEY_STREMIO_SERVER_URL = "jkhx_stremio_server_url"
 
 class JkhxAppContainer private constructor() {
 
@@ -82,6 +88,11 @@ class JkhxAppContainer private constructor() {
     )
     val selectedProviderId: StateFlow<String?> = _selectedProviderId.asStateFlow()
 
+    private val _glassUiEnabled = MutableStateFlow(
+        SettingsStore.getBoolean(KEY_GLASS_UI_ENABLED, true)
+    )
+    val glassUiEnabled: StateFlow<Boolean> = _glassUiEnabled.asStateFlow()
+
     init {
         initJkhxImageLoader(imageHttpClient)
     }
@@ -121,6 +132,35 @@ class JkhxAppContainer private constructor() {
         _selectedProviderId.value = providerId
         SettingsStore.putString(KEY_ACTIVE_PROVIDER, providerId.orEmpty())
     }
+
+    fun setGlassUiEnabled(enabled: Boolean) {
+        _glassUiEnabled.value = enabled
+        SettingsStore.putBoolean(KEY_GLASS_UI_ENABLED, enabled)
+    }
+
+    fun getStreamingEngineMode(): String =
+        SettingsStore.getString(KEY_STREAMING_ENGINE_MODE, "torrserver").ifBlank { "torrserver" }
+    fun setStreamingEngineMode(mode: String) =
+        SettingsStore.putString(KEY_STREAMING_ENGINE_MODE, mode)
+
+    fun getTorrServerUrl(): String = SettingsStore.getString(KEY_TORRSERVER_URL, "")
+    fun setTorrServerUrl(url: String) = SettingsStore.putString(KEY_TORRSERVER_URL, url.trim())
+
+    fun getTorrServerUsername(): String = SettingsStore.getString(KEY_TORRSERVER_USER, "")
+    fun setTorrServerUsername(user: String) = SettingsStore.putString(KEY_TORRSERVER_USER, user.trim())
+
+    fun getTorrServerPassword(): String = SettingsStore.getString(KEY_TORRSERVER_PASS, "")
+    fun setTorrServerPassword(pass: String) = SettingsStore.putString(KEY_TORRSERVER_PASS, pass)
+
+    fun getTorrServerAuthHeader(): String? {
+        val user = getTorrServerUsername()
+        val pass = getTorrServerPassword()
+        if (user.isBlank() && pass.isBlank()) return null
+        return "Basic " + encodeBase64("$user:$pass".encodeToByteArray())
+    }
+
+    fun getStremioServerUrl(): String = SettingsStore.getString(KEY_STREMIO_SERVER_URL, "")
+    fun setStremioServerUrl(url: String) = SettingsStore.putString(KEY_STREMIO_SERVER_URL, url.trim())
 
     fun getGeminiApiKey(): String = SettingsStore.getString(KEY_GEMINI_API_KEY, "")
     fun setGeminiApiKey(key: String) = SettingsStore.putString(KEY_GEMINI_API_KEY, key.trim())
@@ -168,4 +208,23 @@ class JkhxAppContainer private constructor() {
     companion object {
         val shared: JkhxAppContainer by lazy { JkhxAppContainer() }
     }
+}
+
+private fun encodeBase64(bytes: ByteArray): String {
+    val table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    val sb = StringBuilder(((bytes.size + 2) / 3) * 4)
+    var i = 0
+    while (i < bytes.size) {
+        val b0 = bytes[i].toInt() and 0xFF
+        val b1 = if (i + 1 < bytes.size) bytes[i + 1].toInt() and 0xFF else 0
+        val b2 = if (i + 2 < bytes.size) bytes[i + 2].toInt() and 0xFF else 0
+        val hasB1 = i + 1 < bytes.size
+        val hasB2 = i + 2 < bytes.size
+        sb.append(table[b0 ushr 2])
+        sb.append(table[((b0 and 0x03) shl 4) or (b1 ushr 4)])
+        sb.append(if (hasB1) table[((b1 and 0x0F) shl 2) or (b2 ushr 6)] else '=')
+        sb.append(if (hasB2) table[b2 and 0x3F] else '=')
+        i += 3
+    }
+    return sb.toString()
 }

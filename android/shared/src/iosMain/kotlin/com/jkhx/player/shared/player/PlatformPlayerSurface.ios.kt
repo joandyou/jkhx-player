@@ -109,6 +109,10 @@ actual fun PlatformPlayerSurface(
         UIKitView(
             factory = { session.containerView() },
             modifier = modifier,
+            update = { view ->
+                view.setNeedsLayout()
+                view.layoutIfNeeded()
+            },
             onRelease = {
                 session.destroy()
             }

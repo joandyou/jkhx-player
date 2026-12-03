@@ -51,6 +51,7 @@ import com.jkhx.player.core.model.EpisodeServer
 import com.jkhx.player.core.model.EpisodeStream
 import com.jkhx.player.core.model.MovieDetail
 import com.jkhx.player.core.model.Subtitle
+import com.jkhx.player.core.network.stremio.StremioBridgeClient
 import com.jkhx.player.plugin.manager.stremio.StremioPluginWrapper
 import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.logging.JkhxLogger
@@ -152,7 +153,22 @@ fun StreamSelectionScreen(
                         runCatching {
                             val streams = pluginManager.getStremioClient().fetchStreams(manifestUrl, stremioType, videoId)
                             streams.mapIndexedNotNull { idx, st ->
-                                val url = st.effectiveUrl ?: return@mapIndexedNotNull null
+                                val torrUrl = container.getTorrServerUrl()
+                                val torrAuth = container.getTorrServerAuthHeader()
+                                val resolvedUrl = st.effectiveUrl
+                                    ?: if (!st.infoHash.isNullOrBlank() && torrUrl.isNotBlank()) {
+                                        StremioBridgeClient.buildTorrServerStreamUrl(
+                                            rawServerUrl = torrUrl,
+                                            infoHash = st.infoHash!!,
+                                            fileIndex1Based = (st.fileIdx ?: 0) + 1
+                                        )
+                                    } else null
+                                val url = resolvedUrl ?: return@mapIndexedNotNull null
+                                val streamHeaders = if (resolvedUrl != st.effectiveUrl && !torrAuth.isNullOrBlank()) {
+                                    mapOf("Authorization" to torrAuth)
+                                } else {
+                                    emptyMap()
+                                }
                                 val inferredType = StremioPluginWrapper.inferStreamType(
                                     streamUrl = url,
                                     rawType = st.type,
@@ -166,6 +182,7 @@ fun StreamSelectionScreen(
                                     stream = EpisodeStream(
                                         type = inferredType,
                                         url = url,
+                                        headers = streamHeaders,
                                         subtitles = st.subtitles.map { sub ->
                                             Subtitle(
                                                 label = sub.lang,
