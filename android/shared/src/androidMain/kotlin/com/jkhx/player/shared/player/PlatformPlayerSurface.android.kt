@@ -31,6 +31,11 @@ actual fun PlatformPlayerSurface(
             override fun setSpeed(rate: Double) {}
             override fun selectAudioTrack(trackId: Int) {}
             override fun selectSubtitleTrack(trackId: Int) {}
+            override fun setAspectMode(mode: String) {}
+            override fun setSubtitleStyle(scale: Double, delaySec: Double) {}
+            override fun setVolume(percent: Double) {}
+            override fun setScreenBrightness(value: Double) {}
+            override fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?) {}
             override fun release() {}
         })
         onStateChanged(PlayerPlaybackState(isBuffering = false))

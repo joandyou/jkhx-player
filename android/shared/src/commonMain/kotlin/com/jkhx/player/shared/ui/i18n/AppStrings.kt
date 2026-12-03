@@ -165,7 +165,15 @@ data class AppStrings(
     val playerStreams: String,
     val playerSwitchToWebView: String,
     val playerSwitchToMpv: String,
-    val playerErrorFallback: String
+    val playerErrorFallback: String,
+    val playerAspectFit: String,
+    val playerAspectFill: String,
+    val playerSubScale: String,
+    val playerSubDelay: String,
+    val playerBrightness: String,
+    val playerVolume: String,
+    val playerPrevEpisode: String,
+    val playerNextEpisode: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -308,7 +316,15 @@ val VietnameseStrings = AppStrings(
     playerStreams = "Nguồn phát",
     playerSwitchToWebView = "Chuyển WebView",
     playerSwitchToMpv = "Chuyển MPV",
-    playerErrorFallback = "Lỗi phát luồng. Bạn có thể chuyển sang WebView hoặc chọn nguồn khác."
+    playerErrorFallback = "Lỗi phát luồng. Bạn có thể chuyển sang WebView hoặc chọn nguồn khác.",
+    playerAspectFit = "Vừa màn hình",
+    playerAspectFill = "Lấp đầy",
+    playerSubScale = "Cỡ chữ phụ đề",
+    playerSubDelay = "Độ trễ phụ đề",
+    playerBrightness = "Độ sáng",
+    playerVolume = "Âm lượng",
+    playerPrevEpisode = "Tập trước",
+    playerNextEpisode = "Tập tiếp"
 )
 
 val EnglishStrings = AppStrings(
@@ -451,7 +467,15 @@ val EnglishStrings = AppStrings(
     playerStreams = "Streams",
     playerSwitchToWebView = "Use WebView",
     playerSwitchToMpv = "Use MPV",
-    playerErrorFallback = "Playback error. Try switching to WebView or another stream."
+    playerErrorFallback = "Playback error. Try switching to WebView or another stream.",
+    playerAspectFit = "Fit",
+    playerAspectFill = "Fill",
+    playerSubScale = "Subtitle size",
+    playerSubDelay = "Subtitle delay",
+    playerBrightness = "Brightness",
+    playerVolume = "Volume",
+    playerPrevEpisode = "Prev Ep",
+    playerNextEpisode = "Next Ep"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

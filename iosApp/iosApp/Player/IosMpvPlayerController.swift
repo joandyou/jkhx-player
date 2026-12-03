@@ -52,9 +52,25 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private var isBuffering: Bool = true
     private var lastError: String? = nil
 
+    private var aspectMode: String = "fit"
+    private var volumePercent: Double = 100.0
+    private var subScale: Double = 1.0
+    private var subDelaySec: Double = 0.0
+    private var currentSpeed: Double = 1.0
+    private var nowPlaying: IosNowPlayingController?
+
     init(listener: IosPlayerEventListener) {
         self.listener = listener
         super.init()
+        self.nowPlaying = IosNowPlayingController(
+            onPlay: { [weak self] in self?.play() },
+            onPause: { [weak self] in self?.pause() },
+            onSeekToMs: { [weak self] ms in self?.seekTo(positionMs: ms) },
+            onSeekByMs: { [weak self] delta in
+                guard let self else { return }
+                self.seekTo(positionMs: max(0, self.currentPositionMs + delta))
+            }
+        )
         configureAudioSession()
         setupMpv()
     }
@@ -161,8 +177,11 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                     self.notifyState()
                 case MPV_EVENT_FILE_LOADED, MPV_EVENT_PLAYBACK_RESTART:
                     self.isBuffering = false
+                    if event.event_id == MPV_EVENT_FILE_LOADED, let h = activeHandle {
+                        self.applyPersistedOptions(h)
+                    }
                     self.refreshTracks()
-                    self.notifyState()
+                    self.notifyState(forceNowPlaying: true)
                 case MPV_EVENT_END_FILE:
                     if let rawData = event.data {
                         let endData = UnsafePointer<mpv_event_end_file>(OpaquePointer(rawData)).pointee
@@ -210,7 +229,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         case "pause":
             if prop.format == MPV_FORMAT_FLAG, let ptr = prop.data?.assumingMemoryBound(to: Int32.self) {
                 isPaused = ptr.pointee != 0
-                notifyState()
+                notifyState(forceNowPlaying: true)
             }
         case "paused-for-cache":
             if prop.format == MPV_FORMAT_FLAG, let ptr = prop.data?.assumingMemoryBound(to: Int32.self) {
@@ -273,12 +292,19 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         return String(cString: cStr)
     }
 
-    private func notifyState() {
+    private func notifyState(forceNowPlaying: Bool = false) {
         let pos = currentPositionMs
         let dur = currentDurationMs
         let playing = !isPaused
         let buffering = isBuffering
         let err = lastError
+        nowPlaying?.updatePlayback(
+            positionMs: pos,
+            durationMs: dur,
+            isPlaying: playing,
+            speed: currentSpeed,
+            forcePublish: forceNowPlaying
+        )
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.isDestroyed else { return }
             self.listener.onStateChanged(
@@ -338,6 +364,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     }
 
     func play() {
+        configureAudioSession()
         commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
             var flag: Int32 = 0
@@ -354,14 +381,19 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     }
 
     func seekTo(positionMs: Int64) {
+        let clampedMs = max(0, positionMs)
+        currentPositionMs = clampedMs
+        notifyState(forceNowPlaying: true)
         commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
-            let secStr = String(format: "%.3f", Double(max(0, positionMs)) / 1000.0)
+            let secStr = String(format: "%.3f", Double(clampedMs) / 1000.0)
             self.sendCommand(handle, ["seek", secStr, "absolute"])
         }
     }
 
     func setSpeed(rate: Double) {
+        currentSpeed = rate
+        notifyState(forceNowPlaying: true)
         commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
             var val = rate
@@ -389,6 +421,81 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         }
     }
 
+    func setAspectMode(mode: String) {
+        aspectMode = mode
+        commandQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            self.applyAspect(handle, mode: mode)
+        }
+    }
+
+    func setSubtitleStyle(scale: Double, delaySec: Double) {
+        subScale = scale
+        subDelaySec = delaySec
+        commandQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            var s = scale
+            var d = delaySec
+            mpv_set_property(handle, "sub-scale", MPV_FORMAT_DOUBLE, &s)
+            mpv_set_property(handle, "sub-delay", MPV_FORMAT_DOUBLE, &d)
+        }
+    }
+
+    func setVolume(percent: Double) {
+        let clamped = min(max(percent, 0.0), 200.0)
+        volumePercent = clamped
+        commandQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            var v = clamped
+            mpv_set_property(handle, "volume", MPV_FORMAT_DOUBLE, &v)
+        }
+    }
+
+    func setScreenBrightness(value: Double) {
+        let clamped = CGFloat(min(max(value, 0.05), 1.0))
+        DispatchQueue.main.async {
+            UIScreen.main.brightness = clamped
+        }
+    }
+
+    func updateNowPlaying(title: String, subtitle: String, artworkUrl: String?) {
+        configureAudioSession()
+        nowPlaying?.updateMetadata(title: title, subtitle: subtitle, artworkUrl: artworkUrl)
+    }
+
+    private func applyPersistedOptions(_ handle: OpaquePointer) {
+        applyAspect(handle, mode: aspectMode)
+        var vol = volumePercent
+        mpv_set_property(handle, "volume", MPV_FORMAT_DOUBLE, &vol)
+        var s = subScale
+        mpv_set_property(handle, "sub-scale", MPV_FORMAT_DOUBLE, &s)
+        var d = subDelaySec
+        mpv_set_property(handle, "sub-delay", MPV_FORMAT_DOUBLE, &d)
+        var spd = currentSpeed
+        mpv_set_property(handle, "speed", MPV_FORMAT_DOUBLE, &spd)
+    }
+
+    private func applyAspect(_ handle: OpaquePointer, mode: String) {
+        switch mode.lowercased() {
+        case "fill":
+            var panscan = 1.0
+            mpv_set_property(handle, "panscan", MPV_FORMAT_DOUBLE, &panscan)
+            mpv_set_property_string(handle, "video-aspect-override", "-1")
+        case "16:9":
+            var panscan = 0.0
+            mpv_set_property(handle, "panscan", MPV_FORMAT_DOUBLE, &panscan)
+            mpv_set_property_string(handle, "video-aspect-override", "16:9")
+        case "4:3":
+            var panscan = 0.0
+            mpv_set_property(handle, "panscan", MPV_FORMAT_DOUBLE, &panscan)
+            mpv_set_property_string(handle, "video-aspect-override", "4:3")
+        default:
+            var panscan = 0.0
+            mpv_set_property(handle, "panscan", MPV_FORMAT_DOUBLE, &panscan)
+            mpv_set_property_string(handle, "video-aspect-override", "-1")
+        }
+    }
+
     func destroy() {
         stateLock.lock()
         if isDestroyed {
@@ -399,6 +506,9 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         let handle = mpv
         mpv = nil
         stateLock.unlock()
+
+        nowPlaying?.invalidate()
+        nowPlaying = nil
 
         if let handle {
             commandQueue.async { [weak self] in

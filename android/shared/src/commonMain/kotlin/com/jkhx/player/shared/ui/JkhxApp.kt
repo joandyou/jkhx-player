@@ -215,7 +215,21 @@ fun JkhxApp(
                             episode = topRoute.episode,
                             initialStream = topRoute.initialStream,
                             allStreams = topRoute.allStreams,
-                            onBack = { popRoute() }
+                            onBack = { popRoute() },
+                            onSwitchEpisode = { targetEp ->
+                                popRoute()
+                                val newStreamRoute = AppRoute.StreamSelection(
+                                    providerId = topRoute.providerId,
+                                    detail = topRoute.detail,
+                                    server = topRoute.server,
+                                    episode = targetEp
+                                )
+                                if (routeStack.lastOrNull() is AppRoute.StreamSelection) {
+                                    routeStack[routeStack.lastIndex] = newStreamRoute
+                                } else {
+                                    pushRoute(newStreamRoute)
+                                }
+                            }
                         )
                         is AppRoute.Reader -> ReaderScreen(
                             container = container,

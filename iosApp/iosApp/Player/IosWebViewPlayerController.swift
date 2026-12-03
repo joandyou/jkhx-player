@@ -142,6 +142,18 @@ final class IosWebViewPlayerSession: NSObject, IosPlayerSessionHandle, WKNavigat
 
     func selectAudioTrack(trackId: Int32) {}
     func selectSubtitleTrack(trackId: Int32) {}
+    func setAspectMode(mode: String) {}
+    func setSubtitleStyle(scale: Double, delaySec: Double) {}
+    func setVolume(percent: Double) {}
+
+    func setScreenBrightness(value: Double) {
+        let clamped = CGFloat(min(max(value, 0.05), 1.0))
+        DispatchQueue.main.async {
+            UIScreen.main.brightness = clamped
+        }
+    }
+
+    func updateNowPlaying(title: String, subtitle: String, artworkUrl: String?) {}
 
     func destroy() {
         if isDestroyed { return }

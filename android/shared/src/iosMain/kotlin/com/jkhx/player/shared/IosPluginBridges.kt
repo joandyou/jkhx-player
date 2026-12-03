@@ -110,6 +110,11 @@ interface IosPlayerSessionHandle {
     fun setSpeed(rate: Double)
     fun selectAudioTrack(trackId: Int)
     fun selectSubtitleTrack(trackId: Int)
+    fun setAspectMode(mode: String)
+    fun setSubtitleStyle(scale: Double, delaySec: Double)
+    fun setVolume(percent: Double)
+    fun setScreenBrightness(value: Double)
+    fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?)
     fun destroy()
 }
 

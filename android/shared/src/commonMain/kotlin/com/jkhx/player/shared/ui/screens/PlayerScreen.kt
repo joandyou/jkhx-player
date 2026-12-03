@@ -2,6 +2,8 @@ package com.jkhx.player.shared.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,21 +21,27 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,11 +57,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,11 +80,20 @@ import com.jkhx.player.shared.player.PlatformPlayerSurface
 import com.jkhx.player.shared.player.PlayerPlaybackState
 import com.jkhx.player.shared.player.PlayerTrack
 import com.jkhx.player.shared.player.SharedPlayerController
+import com.jkhx.player.shared.settings.SettingsStore
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private const val KEY_PLAYER_ASPECT = "jkhx_player_aspect_mode"
+private const val KEY_PLAYER_SUB_SCALE_X10 = "jkhx_player_sub_scale_x10"
+private const val KEY_PLAYER_SUB_DELAY_X10 = "jkhx_player_sub_delay_x10"
+
+private enum class GestureAxis { NONE, HORIZONTAL, VERTICAL_LEFT, VERTICAL_RIGHT }
 
 @Composable
 fun PlayerScreen(
@@ -85,11 +105,14 @@ fun PlayerScreen(
     initialStream: SharedStreamOption,
     allStreams: List<SharedStreamOption>,
     onBack: () -> Unit,
+    onSwitchEpisode: (EpisodeData) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val dimens = SharedAppTheme.dimens
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val safeEdgePx = with(density) { 36.dp.toPx() }
 
     var activeStream by remember(initialStream.id) { mutableStateOf(initialStream) }
     var useWebView by remember(initialStream.id) {
@@ -102,18 +125,42 @@ fun PlayerScreen(
     var playbackSpeed by remember { mutableStateOf(1.0) }
     var startPositionMs by remember { mutableStateOf<Long?>(null) }
 
+    // Persisted player preferences (re-applied across episode/stream changes)
+    var aspectMode by remember {
+        mutableStateOf(SettingsStore.getString(KEY_PLAYER_ASPECT, "fit").ifBlank { "fit" })
+    }
+    var subScale by remember {
+        mutableStateOf((SettingsStore.getInt(KEY_PLAYER_SUB_SCALE_X10, 10).coerceIn(6, 18)) / 10.0)
+    }
+    var subDelaySec by remember {
+        mutableStateOf((SettingsStore.getInt(KEY_PLAYER_SUB_DELAY_X10, 0).coerceIn(-50, 50)) / 10.0)
+    }
+    var volumePercent by remember { mutableStateOf(100.0) }
+    var brightness by remember { mutableStateOf(0.5) }
+
     var showControls by remember { mutableStateOf(true) }
     var showStreamDrawer by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showAudioDialog by remember { mutableStateOf(false) }
     var showSubDialog by remember { mutableStateOf(false) }
+    var hudLabel by remember { mutableStateOf<String?>(null) }
+
+    val latestState by rememberUpdatedState(playbackState)
+    val latestController by rememberUpdatedState(controller)
+
+    val episodes = server.episodes
+    val currentEpIdx = remember(episodes, episode.id) {
+        episodes.indexOfFirst { it.id == episode.id }
+    }
+    val prevEpisode = if (currentEpIdx > 0) episodes[currentEpIdx - 1] else null
+    val nextEpisode = if (currentEpIdx in 0 until episodes.lastIndex) episodes[currentEpIdx + 1] else null
 
     val progressId = "$providerId:${detail.slug}:${episode.id}"
     val historyId = "$providerId:${detail.slug}"
 
     fun saveProgressNow() {
-        val pos = playbackState.positionMs
-        val dur = playbackState.durationMs
+        val pos = latestState.positionMs
+        val dur = latestState.durationMs
         if (pos <= 0L) return
         scope.launch {
             runCatching {
@@ -174,6 +221,13 @@ fun PlayerScreen(
         }
     }
 
+    LaunchedEffect(hudLabel) {
+        if (hudLabel != null) {
+            delay(1_200L)
+            hudLabel = null
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -188,9 +242,17 @@ fun PlayerScreen(
                 isEmbed = activeStream.stream.type.equals("embed", ignoreCase = true),
                 useWebView = useWebView,
                 startPositionMs = resumeMs,
-                onControllerReady = {
-                    controller = it
-                    it.setSpeed(playbackSpeed)
+                onControllerReady = { ctrl ->
+                    controller = ctrl
+                    ctrl.setSpeed(playbackSpeed)
+                    ctrl.setAspectMode(aspectMode)
+                    ctrl.setVolume(volumePercent)
+                    ctrl.setSubtitleStyle(subScale, subDelaySec)
+                    ctrl.updateNowPlaying(
+                        title = detail.name,
+                        subtitle = episode.name,
+                        artworkUrl = detail.posterUrl ?: detail.thumbUrl
+                    )
                 },
                 onStateChanged = { playbackState = it },
                 onTracksChanged = { audio, subs ->
@@ -201,18 +263,113 @@ fun PlayerScreen(
             )
         }
 
+        // Safe-area gesture & tap layer (only in native MPV mode so WebView touches pass through)
         if (!useWebView) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { showControls = !showControls }
+                    .pointerInput(useWebView, safeEdgePx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val h = size.height.toFloat().coerceAtLeast(1f)
+                            val inSafeZone = down.position.x in safeEdgePx..(w - safeEdgePx) &&
+                                down.position.y in safeEdgePx..(h - safeEdgePx)
+                            if (!inSafeZone) return@awaitEachGesture
+
+                            val touchSlop = viewConfiguration.touchSlop
+                            var axis = GestureAxis.NONE
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            val startPosMs = latestState.positionMs
+                            val startDurMs = latestState.durationMs
+                            val startVol = volumePercent
+                            val startBright = brightness
+                            var pendingSeekMs: Long? = null
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+
+                                val dx = change.position.x - change.previousPosition.x
+                                val dy = change.position.y - change.previousPosition.y
+                                totalDx += dx
+                                totalDy += dy
+
+                                if (axis == GestureAxis.NONE) {
+                                    if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
+                                        axis = if (abs(totalDx) >= abs(totalDy)) {
+                                            GestureAxis.HORIZONTAL
+                                        } else if (down.position.x < w / 2f) {
+                                            GestureAxis.VERTICAL_LEFT
+                                        } else {
+                                            GestureAxis.VERTICAL_RIGHT
+                                        }
+                                    }
+                                }
+
+                                when (axis) {
+                                    GestureAxis.HORIZONTAL -> {
+                                        if (startDurMs > 0L) {
+                                            val deltaMs = ((totalDx / w) * 90_000f).toLong()
+                                            val target = (startPosMs + deltaMs).coerceIn(0L, startDurMs)
+                                            pendingSeekMs = target
+                                            val deltaSec = (deltaMs / 1000L)
+                                            val sign = if (deltaSec >= 0) "+" else ""
+                                            hudLabel = "${formatDurationMs(target)} ($sign${deltaSec}s)"
+                                        }
+                                    }
+                                    GestureAxis.VERTICAL_LEFT -> {
+                                        val nextBright = (startBright - (totalDy / h) * 1.2).coerceIn(0.05, 1.0)
+                                        brightness = nextBright
+                                        latestController?.setScreenBrightness(nextBright)
+                                        hudLabel = "${strings.playerBrightness}: ${(nextBright * 100).roundToInt()}%"
+                                    }
+                                    GestureAxis.VERTICAL_RIGHT -> {
+                                        val nextVol = (startVol - (totalDy / h) * 160.0).coerceIn(0.0, 200.0)
+                                        volumePercent = nextVol
+                                        latestController?.setVolume(nextVol)
+                                        hudLabel = "${strings.playerVolume}: ${nextVol.roundToInt()}%"
+                                    }
+                                    GestureAxis.NONE -> Unit
+                                }
+                            }
+
+                            if (axis == GestureAxis.NONE) {
+                                showControls = !showControls
+                            } else if (axis == GestureAxis.HORIZONTAL) {
+                                pendingSeekMs?.let { latestController?.seekTo(it) }
+                            }
+                        }
+                    }
             )
         }
 
-        if (playbackState.isBuffering && playbackState.errorMessage == null) {
+        // Gesture HUD Pill
+        hudLabel?.let { label ->
+            Surface(
+                color = Color.Black.copy(alpha = 0.78f),
+                shape = ShapeTokens.LargeChip,
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = dimens.space16, vertical = dimens.space10),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(dimens.space8)
+                ) {
+                    val icon = when {
+                        label.startsWith(strings.playerBrightness) -> Icons.Default.Brightness6
+                        label.startsWith(strings.playerVolume) -> Icons.Default.VolumeUp
+                        else -> Icons.Default.Forward10
+                    }
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        if (playbackState.isBuffering && playbackState.errorMessage == null && hudLabel == null) {
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -314,9 +471,20 @@ fun PlayerScreen(
         if (showControls && !useWebView) {
             Row(
                 modifier = Modifier.align(Alignment.Center),
-                horizontalArrangement = Arrangement.spacedBy(dimens.space28),
+                horizontalArrangement = Arrangement.spacedBy(dimens.space20),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (prevEpisode != null) {
+                    IconButton(
+                        onClick = {
+                            saveProgressNow()
+                            controller?.release()
+                            onSwitchEpisode(prevEpisode)
+                        }
+                    ) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = strings.playerPrevEpisode, tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                }
                 IconButton(
                     onClick = {
                         val target = (playbackState.positionMs - 10_000L).coerceAtLeast(0L)
@@ -348,6 +516,17 @@ fun PlayerScreen(
                 ) {
                     Icon(Icons.Default.Forward10, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
                 }
+                if (nextEpisode != null) {
+                    IconButton(
+                        onClick = {
+                            saveProgressNow()
+                            controller?.release()
+                            onSwitchEpisode(nextEpisode)
+                        }
+                    ) {
+                        Icon(Icons.Default.SkipNext, contentDescription = strings.playerNextEpisode, tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                }
             }
 
             Column(
@@ -378,13 +557,30 @@ fun PlayerScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(dimens.space12),
+                    horizontalArrangement = Arrangement.spacedBy(dimens.space8),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = { showSpeedDialog = true }) {
                         Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("${playbackSpeed}x", color = Color.White)
+                    }
+                    TextButton(onClick = {
+                        val modes = listOf("fit", "fill", "16:9", "4:3")
+                        val next = modes[(modes.indexOf(aspectMode) + 1) % modes.size]
+                        aspectMode = next
+                        SettingsStore.putString(KEY_PLAYER_ASPECT, next)
+                        controller?.setAspectMode(next)
+                    }) {
+                        Icon(Icons.Default.AspectRatio, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        val label = when (aspectMode) {
+                            "fill" -> strings.playerAspectFill
+                            "16:9" -> "16:9"
+                            "4:3" -> "4:3"
+                            else -> strings.playerAspectFit
+                        }
+                        Text(label, color = Color.White)
                     }
                     if (audioTracks.isNotEmpty()) {
                         TextButton(onClick = { showAudioDialog = true }) {
@@ -393,12 +589,10 @@ fun PlayerScreen(
                             Text(strings.playerAudio, color = Color.White)
                         }
                     }
-                    if (subtitleTracks.isNotEmpty()) {
-                        TextButton(onClick = { showSubDialog = true }) {
-                            Icon(Icons.Default.Subtitles, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(strings.playerSubtitles, color = Color.White)
-                        }
+                    TextButton(onClick = { showSubDialog = true }) {
+                        Icon(Icons.Default.Subtitles, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(strings.playerSubtitles, color = Color.White)
                     }
                 }
             }
@@ -541,35 +735,84 @@ fun PlayerScreen(
             onDismissRequest = { showSubDialog = false },
             title = { Text(strings.playerSubtitles) },
             text = {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                controller?.selectSubtitleTrack(0)
-                                showSubDialog = false
-                            }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = subtitleTracks.none { it.isSelected }, onClick = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.playerSubtitlesOff)
-                    }
-                    subtitleTracks.forEach { track ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (subtitleTracks.isNotEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    controller?.selectSubtitleTrack(track.id)
+                                    controller?.selectSubtitleTrack(0)
                                     showSubDialog = false
                                 }
-                                .padding(vertical = 6.dp),
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = track.isSelected, onClick = null)
+                            RadioButton(selected = subtitleTracks.none { it.isSelected }, onClick = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(track.title)
+                            Text(strings.playerSubtitlesOff)
+                        }
+                        subtitleTracks.forEach { track ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        controller?.selectSubtitleTrack(track.id)
+                                        showSubDialog = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = track.isSelected, onClick = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(track.title)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(strings.playerSubScale, style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                val next = ((subScale * 10).roundToInt() - 1).coerceIn(6, 18)
+                                subScale = next / 10.0
+                                SettingsStore.putInt(KEY_PLAYER_SUB_SCALE_X10, next)
+                                controller?.setSubtitleStyle(subScale, subDelaySec)
+                            }) { Text("-") }
+                            Text("${subScale}x", style = MaterialTheme.typography.labelLarge)
+                            TextButton(onClick = {
+                                val next = ((subScale * 10).roundToInt() + 1).coerceIn(6, 18)
+                                subScale = next / 10.0
+                                SettingsStore.putInt(KEY_PLAYER_SUB_SCALE_X10, next)
+                                controller?.setSubtitleStyle(subScale, subDelaySec)
+                            }) { Text("+") }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(strings.playerSubDelay, style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                val next = ((subDelaySec * 10).roundToInt() - 5).coerceIn(-50, 50)
+                                subDelaySec = next / 10.0
+                                SettingsStore.putInt(KEY_PLAYER_SUB_DELAY_X10, next)
+                                controller?.setSubtitleStyle(subScale, subDelaySec)
+                            }) { Text("-0.5s") }
+                            Text("${subDelaySec}s", style = MaterialTheme.typography.labelLarge)
+                            TextButton(onClick = {
+                                val next = ((subDelaySec * 10).roundToInt() + 5).coerceIn(-50, 50)
+                                subDelaySec = next / 10.0
+                                SettingsStore.putInt(KEY_PLAYER_SUB_DELAY_X10, next)
+                                controller?.setSubtitleStyle(subScale, subDelaySec)
+                            }) { Text("+0.5s") }
                         }
                     }
                 }
