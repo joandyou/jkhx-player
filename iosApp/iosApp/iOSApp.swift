@@ -5,9 +5,9 @@ import JkhxShared
 @main
 struct iOSApp: App {
     init() {
-        let cachesUrl = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        let docsUrl = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        let crashPath = cachesUrl
+        let crashPath = docsUrl
             .appendingPathComponent("jkhx_logs", isDirectory: true)
             .appendingPathComponent("last_crash.log", isDirectory: false)
             .path

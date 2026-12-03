@@ -9,7 +9,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.usePinned
-import platform.Foundation.NSCachesDirectory
+import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSData
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
@@ -54,12 +54,12 @@ actual object LogPlatform {
     actual fun currentTimestamp(): String = formatter.stringFromDate(NSDate())
 
     actual fun logsDirectoryPath(): String {
-        val caches = NSSearchPathForDirectoriesInDomains(
-            NSCachesDirectory,
+        val docs = NSSearchPathForDirectoriesInDomains(
+            NSDocumentDirectory,
             NSUserDomainMask,
             true
         ).firstOrNull() as? String ?: "/tmp"
-        val logsDir = "$caches/jkhx_logs"
+        val logsDir = "$docs/jkhx_logs"
         NSFileManager.defaultManager.createDirectoryAtPath(
             logsDir,
             withIntermediateDirectories = true,

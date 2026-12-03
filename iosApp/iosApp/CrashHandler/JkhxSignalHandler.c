@@ -8,11 +8,14 @@
 #include <unistd.h>
 
 #define JKHX_CRASH_PATH_MAX 1024
-#define JKHX_ALT_STACK_SIZE 65536
 #define JKHX_MAX_FRAMES 64
+#define JKHX_NUM_SIGNALS 5
 
+static const int g_handled_signals[JKHX_NUM_SIGNALS] = {
+    SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE
+};
+static struct sigaction g_prev_actions[JKHX_NUM_SIGNALS];
 static char g_crash_log_path[JKHX_CRASH_PATH_MAX];
-static unsigned char g_alt_stack[JKHX_ALT_STACK_SIZE];
 static volatile sig_atomic_t g_path_ready = 0;
 
 static size_t jkhx_strnlen_safe(const char *s, size_t max_len) {
@@ -95,6 +98,12 @@ static void jkhx_signal_handler(int sig) {
         }
     }
 
+    for (int i = 0; i < JKHX_NUM_SIGNALS; i++) {
+        if (g_handled_signals[i] == sig) {
+            sigaction(sig, &g_prev_actions[i], NULL);
+            break;
+        }
+    }
     raise(sig);
 }
 
@@ -111,25 +120,17 @@ void jkhx_install_signal_handler(const char *crash_log_path) {
     g_crash_log_path[i] = '\0';
     g_path_ready = 1;
 
-    stack_t alt_stack;
-    alt_stack.ss_sp = g_alt_stack;
-    alt_stack.ss_size = sizeof(g_alt_stack);
-    alt_stack.ss_flags = 0;
-    sigaltstack(&alt_stack, NULL);
-
     struct sigaction sa;
     for (size_t j = 0; j < sizeof(sa); j++) {
         ((unsigned char *)&sa)[j] = 0;
     }
     sa.sa_handler = jkhx_signal_handler;
     sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_ONSTACK | SA_RESETHAND;
+    sa.sa_flags = SA_RESETHAND;
 
-    sigaction(SIGABRT, &sa, NULL);
-    sigaction(SIGSEGV, &sa, NULL);
-    sigaction(SIGBUS,  &sa, NULL);
-    sigaction(SIGILL,  &sa, NULL);
-    sigaction(SIGFPE,  &sa, NULL);
+    for (int k = 0; k < JKHX_NUM_SIGNALS; k++) {
+        sigaction(g_handled_signals[k], &sa, &g_prev_actions[k]);
+    }
 }
 
 void jkhx_write_exception_crash(const char *reason) {
