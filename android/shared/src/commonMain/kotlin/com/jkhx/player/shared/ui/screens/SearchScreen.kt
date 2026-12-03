@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SearchScreen(
     container: JkhxAppContainer,
+    onOpenDetail: (providerId: String, slug: String, name: String, thumbUrl: String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -74,7 +75,6 @@ fun SearchScreen(
     var hasSearched by remember { mutableStateOf(false) }
     var groupedResults by remember { mutableStateOf<Map<String, List<MovieItem>>>(emptyMap()) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
-    var previewItem by remember { mutableStateOf<MovieItem?>(null) }
 
     fun dismissKeyboard() {
         focusManager.clearFocus()
@@ -212,7 +212,8 @@ fun SearchScreen(
                                         item = item,
                                         onClick = {
                                             dismissKeyboard()
-                                            previewItem = item
+                                            val pid = item.providerId ?: providerId
+                                            onOpenDetail(pid, item.slug, item.name, item.posterUrl ?: item.thumbUrl)
                                         }
                                     )
                                 }
@@ -222,13 +223,5 @@ fun SearchScreen(
                 }
             }
         }
-    }
-
-    previewItem?.let { item ->
-        MoviePreviewDialog(
-            item = item,
-            providerName = item.providerId?.let { pluginManager.getPluginName(it) },
-            onDismiss = { previewItem = null }
-        )
     }
 }

@@ -18,6 +18,7 @@ data class AppStrings(
     // Navigation
     val navHome: String,
     val navSearch: String,
+    val navLibrary: String,
     val navPlugins: String,
     val navSettings: String,
 
@@ -101,12 +102,65 @@ data class AppStrings(
     val openDiagnosticsTitle: String,
     val openDiagnosticsSubtitle: String,
     val appVersionLabel: String,
-    val diagnosticsTitle: String
+    val diagnosticsTitle: String,
+
+    // Library
+    val libraryTitle: String,
+    val tabHistory: String,
+    val tabFavorites: String,
+    val clearAll: String,
+    val emptyHistoryTitle: String,
+    val emptyHistorySubtitle: String,
+    val emptyFavoritesTitle: String,
+    val emptyFavoritesSubtitle: String,
+
+    // MovieList & Detail
+    val seeMore: String,
+    val loadMore: String,
+    val noMoreItems: String,
+    val detailTitle: String,
+    val favorite: String,
+    val favorited: String,
+    val synopsis: String,
+    val showMore: String,
+    val showLess: String,
+    val episodesSection: String,
+    val serverLabel: String,
+    val reverseOrder: String,
+    val noEpisodes: String,
+    val watchNow: String,
+    val readNow: String,
+    val castLabel: String,
+    val genresLabel: String,
+
+    // StreamSelection
+    val streamSelectionTitle: String,
+    val resolvingStreams: String,
+    val primarySourceGroup: String,
+    val stremioAddonsGroup: String,
+    val noStreamsFound: String,
+    val streamReadyNotice: String,
+    val streamUrlLabel: String,
+    val streamTypeLabel: String,
+    val subtitlesCountLabel: String,
+    val headersCountLabel: String,
+    val openReader: String,
+
+    // Reader
+    val readerPrevChapter: String,
+    val readerNextChapter: String,
+    val readerThemeLight: String,
+    val readerThemeDark: String,
+    val readerThemeSepia: String,
+    val readerFontSize: String,
+    val readerPageCounter: String,
+    val readerNoContent: String
 )
 
 val VietnameseStrings = AppStrings(
     navHome = "Trang chủ",
     navSearch = "Tìm kiếm",
+    navLibrary = "Thư viện",
     navPlugins = "Nguồn",
     navSettings = "Cài đặt",
 
@@ -185,12 +239,61 @@ val VietnameseStrings = AppStrings(
     openDiagnosticsTitle = "Chẩn đoán & LAN UDP Log",
     openDiagnosticsSubtitle = "Chạy Self-Test, xem Crash Log và truyền log qua UDP LAN",
     appVersionLabel = "Phiên bản",
-    diagnosticsTitle = "Chẩn đoán & Log"
+    diagnosticsTitle = "Chẩn đoán & Log",
+
+    libraryTitle = "Thư viện",
+    tabHistory = "Lịch sử",
+    tabFavorites = "Yêu thích",
+    clearAll = "Xoá tất cả",
+    emptyHistoryTitle = "Chưa có lịch sử xem",
+    emptyHistorySubtitle = "Các phim hoặc truyện bạn mở sẽ được lưu tại đây.",
+    emptyFavoritesTitle = "Chưa có mục yêu thích",
+    emptyFavoritesSubtitle = "Nhấn biểu tượng trái tim ở trang Chi tiết để lưu lại.",
+
+    seeMore = "Xem thêm",
+    loadMore = "Tải thêm",
+    noMoreItems = "Đã hiển thị hết",
+    detailTitle = "Chi tiết",
+    favorite = "Yêu thích",
+    favorited = "Đã thích",
+    synopsis = "Nội dung",
+    showMore = "Xem thêm",
+    showLess = "Thu gọn",
+    episodesSection = "Danh sách tập / chương",
+    serverLabel = "Server",
+    reverseOrder = "Đảo thứ tự",
+    noEpisodes = "Chưa có tập hoặc chương nào.",
+    watchNow = "Chọn nguồn phát",
+    readNow = "Đọc ngay",
+    castLabel = "Diễn viên",
+    genresLabel = "Thể loại",
+
+    streamSelectionTitle = "Chọn nguồn phát",
+    resolvingStreams = "Đang dò luồng phát từ nguồn...",
+    primarySourceGroup = "Nguồn chính",
+    stremioAddonsGroup = "Stremio Addons",
+    noStreamsFound = "Không tìm thấy luồng phát phù hợp.",
+    streamReadyNotice = "Luồng phát đã bóc tách thành công và sẵn sàng phát trên MPVKit (Phase 4).",
+    streamUrlLabel = "Đường dẫn",
+    streamTypeLabel = "Định dạng",
+    subtitlesCountLabel = "Phụ đề đính kèm",
+    headersCountLabel = "Headers",
+    openReader = "Mở trình đọc",
+
+    readerPrevChapter = "Chương trước",
+    readerNextChapter = "Chương sau",
+    readerThemeLight = "Sáng",
+    readerThemeDark = "Tối",
+    readerThemeSepia = "Sepia",
+    readerFontSize = "Cỡ chữ",
+    readerPageCounter = "Trang",
+    readerNoContent = "Không có nội dung chương để hiển thị."
 )
 
 val EnglishStrings = AppStrings(
     navHome = "Home",
     navSearch = "Search",
+    navLibrary = "Library",
     navPlugins = "Plugins",
     navSettings = "Settings",
 
@@ -269,7 +372,55 @@ val EnglishStrings = AppStrings(
     openDiagnosticsTitle = "Diagnostics & LAN UDP Log",
     openDiagnosticsSubtitle = "Run Self-Test, inspect Crash Log and stream logs via LAN UDP",
     appVersionLabel = "Version",
-    diagnosticsTitle = "Diagnostics & Logs"
+    diagnosticsTitle = "Diagnostics & Logs",
+
+    libraryTitle = "Library",
+    tabHistory = "History",
+    tabFavorites = "Favorites",
+    clearAll = "Clear All",
+    emptyHistoryTitle = "No watch history yet",
+    emptyHistorySubtitle = "Movies, comics or novels you open will appear here.",
+    emptyFavoritesTitle = "No favorites yet",
+    emptyFavoritesSubtitle = "Tap the heart icon on Detail screen to save items here.",
+
+    seeMore = "See more",
+    loadMore = "Load more",
+    noMoreItems = "No more items",
+    detailTitle = "Details",
+    favorite = "Favorite",
+    favorited = "Favorited",
+    synopsis = "Synopsis",
+    showMore = "Show more",
+    showLess = "Show less",
+    episodesSection = "Episodes / Chapters",
+    serverLabel = "Server",
+    reverseOrder = "Reverse",
+    noEpisodes = "No episodes or chapters available.",
+    watchNow = "Select Stream",
+    readNow = "Read Now",
+    castLabel = "Cast",
+    genresLabel = "Genres",
+
+    streamSelectionTitle = "Select Stream",
+    resolvingStreams = "Resolving streams...",
+    primarySourceGroup = "Primary Source",
+    stremioAddonsGroup = "Stremio Addons",
+    noStreamsFound = "No streams found.",
+    streamReadyNotice = "Stream resolved and ready for MPVKit playback in Phase 4.",
+    streamUrlLabel = "URL",
+    streamTypeLabel = "Type",
+    subtitlesCountLabel = "Subtitles",
+    headersCountLabel = "Headers",
+    openReader = "Open Reader",
+
+    readerPrevChapter = "Previous",
+    readerNextChapter = "Next",
+    readerThemeLight = "Light",
+    readerThemeDark = "Dark",
+    readerThemeSepia = "Sepia",
+    readerFontSize = "Font size",
+    readerPageCounter = "Page",
+    readerNoContent = "No chapter content available."
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

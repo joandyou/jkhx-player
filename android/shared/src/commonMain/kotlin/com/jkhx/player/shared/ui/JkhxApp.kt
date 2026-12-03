@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
@@ -21,27 +22,71 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.jkhx.player.core.model.EpisodeData
+import com.jkhx.player.core.model.EpisodeServer
+import com.jkhx.player.core.model.EpisodeStream
+import com.jkhx.player.core.model.MovieDetail
 import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.ui.i18n.AppLanguage
 import com.jkhx.player.shared.ui.i18n.EnglishStrings
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.i18n.VietnameseStrings
+import com.jkhx.player.shared.ui.screens.DetailScreen
 import com.jkhx.player.shared.ui.screens.HomeScreen
+import com.jkhx.player.shared.ui.screens.LibraryScreen
+import com.jkhx.player.shared.ui.screens.MovieListScreen
 import com.jkhx.player.shared.ui.screens.PluginsScreen
+import com.jkhx.player.shared.ui.screens.ReaderScreen
 import com.jkhx.player.shared.ui.screens.SearchScreen
 import com.jkhx.player.shared.ui.screens.SettingsScreen
+import com.jkhx.player.shared.ui.screens.StreamSelectionScreen
 import com.jkhx.player.shared.ui.theme.JkhxSharedTheme
 
 enum class JkhxTab {
     HOME,
     SEARCH,
+    LIBRARY,
     PLUGINS,
     SETTINGS
+}
+
+sealed interface AppRoute {
+    data class MovieList(
+        val providerId: String,
+        val title: String,
+        val type: String?,
+        val slug: String?
+    ) : AppRoute
+
+    data class Detail(
+        val providerId: String,
+        val slug: String,
+        val initialName: String,
+        val initialThumb: String?
+    ) : AppRoute
+
+    data class StreamSelection(
+        val providerId: String,
+        val detail: MovieDetail,
+        val server: EpisodeServer,
+        val episode: EpisodeData
+    ) : AppRoute
+
+    data class Reader(
+        val providerId: String,
+        val detail: MovieDetail,
+        val server: EpisodeServer,
+        val episode: EpisodeData,
+        val initialStream: EpisodeStream? = null
+    ) : AppRoute
+
+    data object Diagnostics : AppRoute
 }
 
 @Composable
@@ -63,7 +108,21 @@ fun JkhxApp(
     }
 
     var currentTab by remember { mutableStateOf(JkhxTab.HOME) }
-    var showDiagnostics by remember { mutableStateOf(false) }
+    val routeStack = remember { mutableStateListOf<AppRoute>() }
+
+    fun pushRoute(route: AppRoute) {
+        routeStack.add(route)
+    }
+
+    fun popRoute() {
+        if (routeStack.isNotEmpty()) {
+            routeStack.removeAt(routeStack.lastIndex)
+        }
+    }
+
+    fun openDetail(providerId: String, slug: String, name: String, thumbUrl: String?) {
+        pushRoute(AppRoute.Detail(providerId, slug, name, thumbUrl))
+    }
 
     JkhxSharedTheme(themeMode = themeMode) {
         CompositionLocalProvider(LocalAppStrings provides strings) {
@@ -71,12 +130,70 @@ fun JkhxApp(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background
             ) {
-                if (showDiagnostics) {
-                    Phase0DiagnosticsApp(
-                        appVersion = appVersion,
-                        onShareLogs = onShareLogs,
-                        onBack = { showDiagnostics = false }
-                    )
+                val topRoute = routeStack.lastOrNull()
+                if (topRoute != null) {
+                    when (topRoute) {
+                        is AppRoute.Diagnostics -> Phase0DiagnosticsApp(
+                            appVersion = appVersion,
+                            onShareLogs = onShareLogs,
+                            onBack = { popRoute() }
+                        )
+                        is AppRoute.MovieList -> MovieListScreen(
+                            container = container,
+                            providerId = topRoute.providerId,
+                            title = topRoute.title,
+                            type = topRoute.type,
+                            slug = topRoute.slug,
+                            onBack = { popRoute() },
+                            onOpenDetail = ::openDetail
+                        )
+                        is AppRoute.Detail -> DetailScreen(
+                            container = container,
+                            providerId = topRoute.providerId,
+                            slug = topRoute.slug,
+                            initialName = topRoute.initialName,
+                            initialThumb = topRoute.initialThumb,
+                            onBack = { popRoute() },
+                            onSelectEpisode = { detail, server, ep ->
+                                val isReading = container.pluginManager.isComicProvider(topRoute.providerId) ||
+                                    container.pluginManager.isNovelProvider(topRoute.providerId) ||
+                                    detail.type == "comic" || detail.type == "novel"
+                                if (isReading) {
+                                    pushRoute(AppRoute.Reader(topRoute.providerId, detail, server, ep))
+                                } else {
+                                    pushRoute(AppRoute.StreamSelection(topRoute.providerId, detail, server, ep))
+                                }
+                            }
+                        )
+                        is AppRoute.StreamSelection -> StreamSelectionScreen(
+                            container = container,
+                            providerId = topRoute.providerId,
+                            detail = topRoute.detail,
+                            server = topRoute.server,
+                            episode = topRoute.episode,
+                            onBack = { popRoute() },
+                            onOpenReader = { stream ->
+                                if (routeStack.lastOrNull() is AppRoute.StreamSelection) {
+                                    routeStack[routeStack.lastIndex] = AppRoute.Reader(
+                                        providerId = topRoute.providerId,
+                                        detail = topRoute.detail,
+                                        server = topRoute.server,
+                                        episode = topRoute.episode,
+                                        initialStream = stream
+                                    )
+                                }
+                            }
+                        )
+                        is AppRoute.Reader -> ReaderScreen(
+                            container = container,
+                            providerId = topRoute.providerId,
+                            detail = topRoute.detail,
+                            server = topRoute.server,
+                            initialEpisode = topRoute.episode,
+                            initialStream = topRoute.initialStream,
+                            onBack = { popRoute() }
+                        )
+                    }
                 } else {
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -88,6 +205,7 @@ fun JkhxApp(
                                 val navItems: List<Triple<JkhxTab, String, ImageVector>> = listOf(
                                     Triple(JkhxTab.HOME, strings.navHome, Icons.Default.Home),
                                     Triple(JkhxTab.SEARCH, strings.navSearch, Icons.Default.Search),
+                                    Triple(JkhxTab.LIBRARY, strings.navLibrary, Icons.Default.Bookmarks),
                                     Triple(JkhxTab.PLUGINS, strings.navPlugins, Icons.Default.Extension),
                                     Triple(JkhxTab.SETTINGS, strings.navSettings, Icons.Default.Settings)
                                 )
@@ -110,14 +228,25 @@ fun JkhxApp(
                             when (currentTab) {
                                 JkhxTab.HOME -> HomeScreen(
                                     container = container,
-                                    onOpenPluginsTab = { currentTab = JkhxTab.PLUGINS }
+                                    onOpenPluginsTab = { currentTab = JkhxTab.PLUGINS },
+                                    onOpenDetail = ::openDetail,
+                                    onOpenMovieList = { pid, title, type, slug ->
+                                        pushRoute(AppRoute.MovieList(pid, title, type, slug))
+                                    }
                                 )
-                                JkhxTab.SEARCH -> SearchScreen(container = container)
+                                JkhxTab.SEARCH -> SearchScreen(
+                                    container = container,
+                                    onOpenDetail = ::openDetail
+                                )
+                                JkhxTab.LIBRARY -> LibraryScreen(
+                                    container = container,
+                                    onOpenDetail = ::openDetail
+                                )
                                 JkhxTab.PLUGINS -> PluginsScreen(container = container)
                                 JkhxTab.SETTINGS -> SettingsScreen(
                                     container = container,
                                     appVersion = appVersion,
-                                    onOpenDiagnostics = { showDiagnostics = true }
+                                    onOpenDiagnostics = { pushRoute(AppRoute.Diagnostics) }
                                 )
                             }
                         }

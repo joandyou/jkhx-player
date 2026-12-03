@@ -67,6 +67,8 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     container: JkhxAppContainer,
     onOpenPluginsTab: () -> Unit,
+    onOpenDetail: (providerId: String, slug: String, name: String, thumbUrl: String?) -> Unit,
+    onOpenMovieList: (providerId: String, title: String, type: String?, slug: String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -88,7 +90,6 @@ fun HomeScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showSourceSelector by remember { mutableStateOf(false) }
-    var previewItem by remember { mutableStateOf<MovieItem?>(null) }
 
     val availableProviders = remember(pluginsCounter, showAdult) {
         pluginManager.getInstalledRecords().filter { record ->
@@ -225,7 +226,12 @@ fun HomeScreen(
                     item(key = "hero_${hero.providerId}_${hero.slug}") {
                         HeroBanner(
                             item = hero,
-                            onInfoClick = { previewItem = hero }
+                            onInfoClick = {
+                                val pid = hero.providerId ?: selectedProviderId
+                                if (!pid.isNullOrBlank()) {
+                                    onOpenDetail(pid, hero.slug, hero.name, hero.posterUrl ?: hero.thumbUrl)
+                                }
+                            }
                         )
                     }
                 }
@@ -235,14 +241,7 @@ fun HomeScreen(
                         ContinueWatchingSection(
                             historyList = historyList.take(12),
                             onItemClick = { h ->
-                                previewItem = MovieItem(
-                                    slug = h.movieSlug,
-                                    name = h.movieName,
-                                    thumbUrl = h.thumbUrl,
-                                    posterUrl = h.thumbUrl,
-                                    providerId = h.providerId,
-                                    episodeCurrent = h.lastEpisodeName
-                                )
+                                onOpenDetail(h.providerId, h.movieSlug, h.movieName, h.thumbUrl)
                             }
                         )
                     }
@@ -269,8 +268,23 @@ fun HomeScreen(
                         items = sections,
                         key = { "${it.title}_${it.slug}_${it.items.firstOrNull()?.slug}" }
                     ) { section ->
+                        val sectionProviderId = section.items.firstOrNull()?.providerId ?: selectedProviderId
+                        val canSeeMore = !section.slug.isNullOrBlank() && !sectionProviderId.isNullOrBlank()
                         Column(verticalArrangement = Arrangement.spacedBy(dimens.space10)) {
-                            SectionHeader(title = section.title)
+                            SectionHeader(
+                                title = section.title,
+                                actionText = if (canSeeMore) strings.seeMore else null,
+                                onActionClick = if (canSeeMore) {
+                                    {
+                                        onOpenMovieList(
+                                            sectionProviderId!!,
+                                            section.title,
+                                            section.type,
+                                            section.slug
+                                        )
+                                    }
+                                } else null
+                            )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = dimens.space16),
                                 horizontalArrangement = Arrangement.spacedBy(dimens.space12)
@@ -281,7 +295,12 @@ fun HomeScreen(
                                 ) { item ->
                                     PosterCard(
                                         item = item,
-                                        onClick = { previewItem = item }
+                                        onClick = {
+                                            val pid = item.providerId ?: selectedProviderId
+                                            if (!pid.isNullOrBlank()) {
+                                                onOpenDetail(pid, item.slug, item.name, item.posterUrl ?: item.thumbUrl)
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -325,14 +344,6 @@ fun HomeScreen(
                     Text(strings.close)
                 }
             }
-        )
-    }
-
-    previewItem?.let { item ->
-        MoviePreviewDialog(
-            item = item,
-            providerName = item.providerId?.let { pluginManager.getPluginName(it) },
-            onDismiss = { previewItem = null }
         )
     }
 }
@@ -466,52 +477,4 @@ private fun SourceOptionRow(
         Spacer(modifier = Modifier.width(8.dp))
         Text(text = label, style = MaterialTheme.typography.bodyLarge)
     }
-}
-
-@Composable
-fun MoviePreviewDialog(
-    item: MovieItem,
-    providerName: String?,
-    onDismiss: () -> Unit
-) {
-    val strings = LocalAppStrings.current
-    val dimens = SharedAppTheme.dimens
-    val semantic = SharedAppTheme.colors
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = item.name,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(dimens.space8)) {
-                item.originName?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = semantic.subText)
-                }
-                val details = listOfNotNull(
-                    providerName,
-                    item.year?.takeIf { it > 0 }?.toString(),
-                    item.quality?.takeIf { it.isNotBlank() },
-                    item.episodeCurrent?.takeIf { it.isNotBlank() }
-                ).joinToString(" • ")
-                if (details.isNotBlank()) {
-                    Text(details, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
-                Text(
-                    text = strings.phase3bNotice,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantic.subText
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(strings.close)
-            }
-        }
-    )
 }
