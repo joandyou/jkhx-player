@@ -79,6 +79,7 @@ enum class AppLanguage(val code: String, val titleRes: Int) {
 
 enum class DefaultPlayerMode(val key: String, val titleRes: Int) {
     INTERNAL("internal", R.string.player_mode_internal),
+    MPV("mpv", R.string.player_mode_mpv),
     EXTERNAL("external", R.string.player_mode_external),
     ALWAYS_ASK("always_ask", R.string.player_mode_always_ask);
 
@@ -258,6 +259,33 @@ class SettingsManager(context: Context) {
     fun setDefaultPlayerMode(mode: DefaultPlayerMode) {
         prefs.edit().putString(KEY_DEFAULT_PLAYER_MODE, mode.key).apply()
         _defaultPlayerMode.value = mode
+    }
+
+    // --- MPV Software / Hardware Decoding & Auto Fallback ---
+    private val defaultMpvHwdec: String = if (android.os.Build.SUPPORTED_ABIS.firstOrNull() == "x86_64") {
+        "software"
+    } else {
+        "auto_safe"
+    }
+
+    private val _mpvHwdecMode = MutableStateFlow(
+        prefs.getString(KEY_MPV_HWDEC_MODE, defaultMpvHwdec) ?: defaultMpvHwdec
+    )
+    val mpvHwdecMode: StateFlow<String> = _mpvHwdecMode.asStateFlow()
+
+    fun setMpvHwdecMode(mode: String) {
+        prefs.edit().putString(KEY_MPV_HWDEC_MODE, mode).apply()
+        _mpvHwdecMode.value = mode
+    }
+
+    private val _autoFallbackToMpv = MutableStateFlow(
+        prefs.getBoolean(KEY_AUTO_FALLBACK_TO_MPV, true)
+    )
+    val autoFallbackToMpv: StateFlow<Boolean> = _autoFallbackToMpv.asStateFlow()
+
+    fun setAutoFallbackToMpv(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_FALLBACK_TO_MPV, enabled).apply()
+        _autoFallbackToMpv.value = enabled
     }
 
     // --- Episode / Chapter Sort Order Persistence (Mặc định: true - Mới nhất trước) ---
@@ -729,6 +757,8 @@ class SettingsManager(context: Context) {
         private const val KEY_LAST_SELECTED_STREMIO_FILTER = "pref_last_selected_stremio_filter"
         private const val KEY_PLAYER_IS_LANDSCAPE = "pref_player_is_landscape"
         private const val KEY_DEFAULT_PLAYER_MODE = "pref_default_player_mode"
+        private const val KEY_MPV_HWDEC_MODE = "pref_mpv_hwdec_mode"
+        private const val KEY_AUTO_FALLBACK_TO_MPV = "pref_auto_fallback_to_mpv"
         private const val KEY_MOVIE_EPISODE_SORT_DESCENDING = "pref_movie_episode_sort_descending"
         private const val KEY_COMIC_EPISODE_SORT_DESCENDING = "pref_comic_episode_sort_descending"
         private const val KEY_NOVEL_EPISODE_SORT_DESCENDING = "pref_novel_episode_sort_descending"

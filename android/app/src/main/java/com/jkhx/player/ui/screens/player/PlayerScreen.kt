@@ -152,7 +152,9 @@ import com.jkhx.player.ui.screens.player.panels.PlayerSubtitlePanel
 import com.jkhx.player.ui.screens.player.overlays.PlayerHudOverlays
 import com.jkhx.player.ui.screens.player.overlays.PlayerWebViewPlayer
 import com.jkhx.player.ui.screens.player.overlays.PlayerWebViewTopBar
-import com.jkhx.player.ui.screens.player.overlays.PlayerNativeView
+import com.jkhx.player.core.player.JkhxMpvSurfaceView
+import com.jkhx.player.ui.screens.player.overlays.PlayerVideoSurfaceHost
+import com.jkhx.player.ui.screens.player.overlays.mapMpvAudioTracks
 import com.jkhx.player.ui.screens.player.overlays.PlayerErrorOverlay
 import com.jkhx.player.ui.screens.player.controls.PlayerControlsOverlay
 import com.jkhx.player.ui.screens.player.components.RepeatingIconButton
@@ -278,6 +280,9 @@ fun PlayerScreen(
 
     // Cài đặt phụ đề Nuvio từ SettingsManager
     val settingsManager = remember { JkhxApplication.instance.settingsManager }
+    var activeEngine by remember { mutableStateOf(if (settingsManager.defaultPlayerMode.value == com.jkhx.player.settings.DefaultPlayerMode.MPV) "mpv" else "exoplayer") }
+    var mpvView by remember { mutableStateOf<JkhxMpvSurfaceView?>(null) }
+    var mpvPendingStartMs by remember { mutableLongStateOf(0L) }
     val subtitleTextSize by settingsManager.subtitleTextSize.collectAsState()
     val subtitleIsBold by settingsManager.subtitleIsBold.collectAsState()
     val subtitleTextColor by settingsManager.subtitleTextColor.collectAsState()
@@ -1309,6 +1314,14 @@ fun PlayerScreen(
                 val isDecoderError = error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED ||
                     error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
                     error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                if (isDecoderError && activeEngine == "exoplayer" && settingsManager.autoFallbackToMpv.value) {
+                    mpvPendingStartMs = exoPlayerManager.player.currentPosition.coerceAtLeast(0L)
+                    exoPlayerManager.player.stop()
+                    activeEngine = "mpv"
+                    errorMessage = null
+                    Toast.makeText(context, context.getString(R.string.player_fallback_mpv_toast), Toast.LENGTH_LONG).show()
+                    return
+                }
                 val isTorrent = resolvedStream?.torrentInfoHash != null || activeUnifiedStream?.torrentInfoHash != null
                 if (!hasReaggregatedAddonStream && activeProviderId.startsWith("stremio_") && !isTorrent && isCustomStreamActive) {
                     hasReaggregatedAddonStream = true
@@ -1407,21 +1420,17 @@ fun PlayerScreen(
     LaunchedEffect(exoPlayerManager, currentEpisode.id) {
         while (true) {
             val p = exoPlayerManager.player
-            if (!isDraggingSlider && !isSeeking) {
-                currentPosition = p.currentPosition
-            }
-            totalDuration = p.duration.coerceAtLeast(0L)
-            bufferedPosition = p.bufferedPosition
-
-            if (p.isPlaying || currentPosition > 0L) {
-                if (!hasPlaybackStarted && !isLoading) {
-                    hasPlaybackStarted = true
-                    showControls = true
-                    lastInteractionTime = System.currentTimeMillis()
+            if (activeEngine != "mpv") {
+                if (!isDraggingSlider && !isSeeking) currentPosition = p.currentPosition
+                totalDuration = p.duration.coerceAtLeast(0L)
+                bufferedPosition = p.bufferedPosition
+                if (p.isPlaying || currentPosition > 0L) {
+                    if (!hasPlaybackStarted && !isLoading) {
+                        hasPlaybackStarted = true; showControls = true; lastInteractionTime = System.currentTimeMillis()
+                    }
                 }
             }
-
-            if (!isLoading && !showResumePromptDialog && pendingResumePositionMs <= 0L && hasPlaybackStarted && currentPosition > 2_000L && (p.isPlaying || p.playbackState == Player.STATE_READY)) {
+            if (!isLoading && !showResumePromptDialog && pendingResumePositionMs <= 0L && hasPlaybackStarted && currentPosition > 2_000L && (isPlaying || p.isPlaying || p.playbackState == Player.STATE_READY)) {
                 val durationToSave = if (totalDuration > 0L) totalDuration else effectiveTotalDuration
                 withContext(Dispatchers.IO) {
                     try {
@@ -1902,7 +1911,8 @@ fun PlayerScreen(
                     exoPlayerRetryCount = 0; hasInitialSubSelected = false; hasAutoAppliedInitialSub = false
                     activeOnlineSubId = null; isSubtitleDisabled = false; currentSubCues = emptyList(); currentSubOffsetMs = 0L
                     customSubtitleTracks.clear(); subtitleCuesMap.clear(); stremioAddonSubsMap.clear()
-                    exoPlayerManager.prepareStream(stream, startPositionMs = startPos)
+                    mpvPendingStartMs = startPos
+                    if (activeEngine == "mpv") exoPlayerManager.player.stop() else exoPlayerManager.prepareStream(stream, startPositionMs = startPos)
                     exoPlayerManager.setPlaybackSpeed(currentSpeed)
                     loadStreamSubtitles(stream)
                     loadStremioAddonSubtitles(force = false)
@@ -2470,21 +2480,20 @@ fun PlayerScreen(
                 onHideCustomView = { exitWebCustomView() }
             )
         }
-        // 2. Chế độ phát ExoPlayer Native (.m3u8, .mp4, DASH)
+        // 2. Chế độ phát Native (ExoPlayer hoặc MPV phần mềm)
         else if (resolvedStream != null) {
-            PlayerNativeView(
-                exoPlayerManager = exoPlayerManager,
-                resizeMode = resizeModes[resizeModeIndex].first,
-                subtitleTextSize = subtitleTextSize,
-                subtitleIsBold = subtitleIsBold,
-                subtitleTextColor = subtitleTextColor,
-                subtitleTextOpacity = subtitleTextOpacity,
-                subtitleIsOutline = subtitleIsOutline,
-                subtitleOutlineColor = subtitleOutlineColor,
-                subtitleBottomMargin = subtitleBottomMargin,
-                isLandscape = isLandscape,
-                onActivePlayerViewChange = { activePlayerView = it }
-            )
+            PlayerVideoSurfaceHost(
+                activeEngine, exoPlayerManager, mpvView, { mpvView = it }, resolvedStream, mpvPendingStartMs, currentSpeed, settingsManager,
+                resizeModes[resizeModeIndex].first, subtitleTextSize, subtitleIsBold, subtitleTextColor, subtitleTextOpacity,
+                subtitleIsOutline, subtitleOutlineColor, subtitleBottomMargin, isLandscape, { activePlayerView = it }, { isDraggingSlider || isSeeking }
+            ) { pos, dur, playing, buffering ->
+                if (pos >= 0L) currentPosition = pos
+                if (dur > 0L) totalDuration = dur
+                isPlaying = playing; isPlayerBuffering = buffering
+                if ((playing || pos > 0L) && !hasPlaybackStarted && !isLoading) {
+                    hasPlaybackStarted = true; showControls = true; lastInteractionTime = System.currentTimeMillis()
+                }
+            }
         }
         // 3-6. HUD Overlays, Buffering & Lock indicators
         PlayerHudOverlays(
@@ -2616,8 +2625,8 @@ fun PlayerScreen(
                     showEpisodesDrawer = true
                 },
                 onOpenSettings = {
-                    videoTracks = exoPlayerManager.getVideoTracks()
-                    audioTracks = exoPlayerManager.getAudioTracks()
+                    videoTracks = if (activeEngine == "mpv") emptyList() else exoPlayerManager.getVideoTracks()
+                    audioTracks = if (activeEngine == "mpv") mapMpvAudioTracks(mpvView) else exoPlayerManager.getAudioTracks()
                     showSettingsDialog = true
                 },
                 showSourceSelectorDrawer = showSourceSelectorDrawer,
@@ -2728,7 +2737,7 @@ fun PlayerScreen(
             formatAudioSpecs = { opt -> exoPlayerManager.formatAudioSpecs(opt) },
             onAudioTrackSelected = { track ->
                 selectedAudioTrackId = track.id
-                exoPlayerManager.setAudioTrack(track)
+                if (activeEngine == "mpv") mpvView?.selectAudioTrack(track.groupIndex) else exoPlayerManager.setAudioTrack(track)
                 showSettingsDialog = false
             },
             onOpenExternalPlayer = {

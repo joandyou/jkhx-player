@@ -573,7 +573,7 @@ fun StreamSelectionScreen(
                                     when (defaultPlayerMode) {
                                         DefaultPlayerMode.EXTERNAL -> playStreamExternal(streamItem)
                                         DefaultPlayerMode.ALWAYS_ASK -> askPlayerModalStream = streamItem
-                                        DefaultPlayerMode.INTERNAL -> onStreamSelected(streamItem)
+                                        DefaultPlayerMode.INTERNAL, DefaultPlayerMode.MPV -> onStreamSelected(streamItem)
                                     }
                                 },
                                 onLongClick = { onCopyStream(streamItem) },

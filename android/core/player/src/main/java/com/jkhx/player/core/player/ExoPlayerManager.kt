@@ -223,6 +223,9 @@ class ExoPlayerManager(
         }
     }
 
+    @Volatile
+    var activeMpvDelegate: JkhxMpvSurfaceView? = null
+
     val player: ExoPlayer
         get() = exoPlayer ?: initializePlayer()
 
@@ -573,6 +576,10 @@ class ExoPlayerManager(
     fun getDynamicSubtitles(): List<Subtitle> = dynamicSubtitles.toList()
 
     fun setPlaybackSpeed(speed: Float) {
+        activeMpvDelegate?.let {
+            it.setPlaybackSpeed(speed)
+            return
+        }
         val currentPitch = exoPlayer?.playbackParameters?.pitch ?: 1.0f
         exoPlayer?.playbackParameters = PlaybackParameters(speed, currentPitch)
     }
@@ -890,14 +897,26 @@ class ExoPlayerManager(
     }
 
     fun pause() {
+        activeMpvDelegate?.let {
+            it.setPaused(true)
+            return
+        }
         exoPlayer?.pause()
     }
 
     fun play() {
+        activeMpvDelegate?.let {
+            it.setPaused(false)
+            return
+        }
         exoPlayer?.play()
     }
 
     fun seekTo(positionMs: Long) {
+        activeMpvDelegate?.let {
+            it.seekToMs(positionMs)
+            return
+        }
         val p = exoPlayer ?: return
         val stream = currentStream
         if (isTorrentCuesDisabled && stream != null) {
@@ -909,6 +928,8 @@ class ExoPlayerManager(
     }
 
     fun release() {
+        activeMpvDelegate?.safeDestroy()
+        activeMpvDelegate = null
         exoPlayer?.stop()
         exoPlayer?.release()
         exoPlayer = null

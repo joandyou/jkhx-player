@@ -16,6 +16,7 @@ ksp = "2.0.21-1.0.27"
 playServicesAuth = "21.2.0"
 smbj = "0.13.0"
 jsch = "0.2.23"
+mpvAndroid = "0.1.12"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -58,6 +59,7 @@ coil-svg = { group = "io.coil-kt", name = "coil-svg", version.ref = "coil" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
 jsch = { group = "com.github.mwiede", name = "jsch", version.ref = "jsch" }
+mpv-android-lib = { group = "io.github.abdallahmehiz", name = "mpv-android-lib", version.ref = "mpvAndroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

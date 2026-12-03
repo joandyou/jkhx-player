@@ -74,6 +74,8 @@ fun SettingsScreen(
     val displayMode by settingsManager.displayMode.collectAsState()
     val currentLanguage by settingsManager.language.collectAsState()
     val defaultPlayerMode by settingsManager.defaultPlayerMode.collectAsState()
+    val mpvHwdecMode by settingsManager.mpvHwdecMode.collectAsState()
+    val autoFallbackToMpv by settingsManager.autoFallbackToMpv.collectAsState()
     val adultMode by settingsManager.isAdultEnabled.collectAsState()
     val comicMode by settingsManager.isComicEnabled.collectAsState()
     val novelMode by settingsManager.isNovelEnabled.collectAsState()
@@ -326,6 +328,71 @@ fun SettingsScreen(
                                 onClick = { settingsManager.setDefaultPlayerMode(mode) }
                             )
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = stringResource(R.string.settings_mpv_hwdec_title),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_mpv_hwdec_desc),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "auto_safe" to R.string.settings_mpv_hwdec_auto,
+                            "software" to R.string.settings_mpv_hwdec_sw,
+                            "mediacodec_copy" to R.string.settings_mpv_hwdec_hw_copy
+                        ).forEach { (key, titleRes) ->
+                            SettingPill(
+                                label = stringResource(titleRes),
+                                isSelected = mpvHwdecMode == key,
+                                onClick = { settingsManager.setMpvHwdecMode(key) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_mpv_auto_fallback_title),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.settings_mpv_auto_fallback_desc),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                            )
+                        }
+                        Switch(
+                            checked = autoFallbackToMpv,
+                            onCheckedChange = { settingsManager.setAutoFallbackToMpv(it) }
+                        )
                     }
                 }
             }
