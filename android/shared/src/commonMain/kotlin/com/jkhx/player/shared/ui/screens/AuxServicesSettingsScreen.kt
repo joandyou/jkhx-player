@@ -28,9 +28,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,13 +39,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.jkhx.player.core.network.currentTimeMillis
+import com.jkhx.player.core.network.encodeUrlComponent
 import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.tts.PlatformTts
 import com.jkhx.player.shared.ui.components.glass.jkhxGlassSurface
@@ -52,8 +57,10 @@ import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
 import com.jkhx.player.shared.ui.theme.SuccessGreen
-import com.jkhx.player.core.network.currentTimeMillis
+import io.ktor.client.request.get
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 @Composable
 fun AuxServicesSettingsScreen(
@@ -87,6 +94,88 @@ fun AuxServicesSettingsScreen(
     var ttsKey by remember { mutableStateOf(container.getTtsGatewayApiKey()) }
     var testingTts by remember { mutableStateOf(false) }
     var ttsTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    var testingTmdb by remember { mutableStateOf(false) }
+    var tmdbTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    suspend fun runTmdbTest(key: String) {
+        val clean = key.trim()
+        if (clean.isBlank()) {
+            tmdbTestResult = false to "Chưa nhập TMDB API Key"
+            return
+        }
+        testingTmdb = true
+        val start = currentTimeMillis()
+        tmdbTestResult = runCatching {
+            withTimeout(8_000L) {
+                val resp = container.imageHttpClient.get(
+                    "https://api.themoviedb.org/3/configuration?api_key=${encodeUrlComponent(clean)}"
+                )
+                val ms = currentTimeMillis() - start
+                if (resp.status.isSuccess()) {
+                    true to "${strings.serverOnline} (${ms}ms)"
+                } else {
+                    false to "HTTP ${resp.status.value}"
+                }
+            }
+        }.getOrElse { err ->
+            false to (err.message?.take(50) ?: strings.serverOffline)
+        }
+        testingTmdb = false
+    }
+
+    LaunchedEffect(Unit) {
+        val activeUrl = if (engineMode == "torrserver") torrUrl.trim() else stremioUrl.trim()
+        if (activeUrl.isNotBlank()) {
+            launch {
+                checkingServer = true
+                val client = container.pluginManager.getStremioClient()
+                val health = if (engineMode == "torrserver") {
+                    client.checkTorrServerHealth(activeUrl, container.getTorrServerAuthHeader())
+                } else {
+                    client.checkStreamingServerHealth(activeUrl)
+                }
+                serverHealthStatus = if (health.isOnline) {
+                    val ver = health.version?.let { " v$it" }.orEmpty()
+                    true to "${strings.serverOnline}$ver (${health.latencyMs}ms)"
+                } else {
+                    val detail = health.version?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                    false to "${strings.serverOffline}$detail"
+                }
+                checkingServer = false
+            }
+        }
+        if (geminiKey.isNotBlank()) {
+            launch {
+                testingGemini = true
+                geminiTestResult = container.subtitleService.testGeminiConnection(geminiKey, geminiModel)
+                testingGemini = false
+            }
+        }
+        if (tmdbKey.isNotBlank()) {
+            launch { runTmdbTest(tmdbKey) }
+        }
+        if (ttsEndpoint.isNotBlank()) {
+            launch {
+                testingTts = true
+                val start = currentTimeMillis()
+                val bytes = container.ttsGatewayClient.synthesize(
+                    endpoint = ttsEndpoint,
+                    apiKey = ttsKey,
+                    text = "Test",
+                    voiceId = container.getTtsVoiceId(),
+                    speechRate = 1.0
+                )
+                val elapsed = currentTimeMillis() - start
+                ttsTestResult = if (bytes != null && bytes.isNotEmpty()) {
+                    true to "${strings.ttsGatewayTestOk} (${elapsed}ms)"
+                } else {
+                    false to "${strings.ttsGatewayTestFail} (${elapsed}ms)"
+                }
+                testingTts = false
+            }
+        }
+    }
 
     fun dismissKeyboard() {
         focusManager.clearFocus()
@@ -134,11 +223,22 @@ fun AuxServicesSettingsScreen(
         ) {
             // Card 1: Direct Streaming (TorrServer & Stremio Server)
             item {
-                Text(
-                    text = strings.directStreamingSection,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.directStreamingSection,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    ConnectionStatusBadge(
+                        isChecking = checkingServer,
+                        status = serverHealthStatus,
+                        isConfigured = (if (engineMode == "torrserver") torrUrl else stremioUrl).isNotBlank()
+                    )
+                }
                 Spacer(modifier = Modifier.height(dimens.space8))
                 Box(
                     modifier = Modifier
@@ -302,11 +402,22 @@ fun AuxServicesSettingsScreen(
 
             // Card 2: AI Services & Subtitles
             item {
-                Text(
-                    text = strings.aiServicesSection,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.aiServicesSection,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    ConnectionStatusBadge(
+                        isChecking = testingGemini,
+                        status = geminiTestResult,
+                        isConfigured = geminiKey.isNotBlank()
+                    )
+                }
                 Spacer(modifier = Modifier.height(dimens.space8))
                 Box(
                     modifier = Modifier
@@ -403,6 +514,22 @@ fun AuxServicesSettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.tmdbApiKeyLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            ConnectionStatusBadge(
+                                isChecking = testingTmdb,
+                                status = tmdbTestResult,
+                                isConfigured = tmdbKey.isNotBlank()
+                            )
+                        }
                         OutlinedTextField(
                             value = tmdbKey,
                             onValueChange = { tmdbKey = it },
@@ -418,6 +545,34 @@ fun AuxServicesSettingsScreen(
                             }),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(dimens.space8),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    dismissKeyboard()
+                                    container.setTmdbApiKey(tmdbKey)
+                                    scope.launch { runTmdbTest(tmdbKey) }
+                                },
+                                enabled = !testingTmdb,
+                                shape = ShapeTokens.Button
+                            ) {
+                                if (testingTmdb) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Text(strings.testConnection)
+                                }
+                            }
+                            tmdbTestResult?.let { (ok, msg) ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (ok) SuccessGreen else MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
 
                         Button(
                             onClick = {
@@ -439,11 +594,22 @@ fun AuxServicesSettingsScreen(
 
             // Card 3: TTS Gateway Server
             item {
-                Text(
-                    text = strings.ttsGatewaySection,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.ttsGatewaySection,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    ConnectionStatusBadge(
+                        isChecking = testingTts,
+                        status = ttsTestResult,
+                        isConfigured = ttsEndpoint.isNotBlank()
+                    )
+                }
                 Spacer(modifier = Modifier.height(dimens.space8))
                 Box(
                     modifier = Modifier
@@ -558,5 +724,55 @@ fun AuxServicesSettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ConnectionStatusBadge(
+    isChecking: Boolean,
+    status: Pair<Boolean, String>?,
+    isConfigured: Boolean
+) {
+    val strings = LocalAppStrings.current
+    val (bgColor, textColor, label) = when {
+        isChecking -> Triple(
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+            MaterialTheme.colorScheme.primary,
+            strings.loading
+        )
+        status != null && status.first -> Triple(
+            SuccessGreen.copy(alpha = 0.18f),
+            SuccessGreen,
+            strings.serverOnline
+        )
+        status != null && !status.first -> Triple(
+            MaterialTheme.colorScheme.error.copy(alpha = 0.18f),
+            MaterialTheme.colorScheme.error,
+            strings.serverOffline
+        )
+        isConfigured -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            "Đã lưu"
+        )
+        else -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            "—"
+        )
+    }
+
+    Surface(
+        shape = ShapeTokens.SmallPill,
+        color = bgColor,
+        modifier = Modifier.clip(ShapeTokens.SmallPill)
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }

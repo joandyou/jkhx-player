@@ -110,7 +110,7 @@ fun PluginsScreen(
     fun refreshAll() {
         scope.launch {
             repositories = pluginManager.getRepositories()
-            installedPlugins = pluginManager.getInstalledRecords()
+            installedPlugins = pluginManager.getInstalledRecords().filter { !it.manifest.isStremioAddon }
             stremioAddons = pluginManager.getStremioAddons()
         }
     }

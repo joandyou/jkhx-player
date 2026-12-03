@@ -8,6 +8,7 @@ import JkhxShared
 final class MpvMetalContainerView: UIView {
     let metalLayer = CAMetalLayer()
     private var lastDrawableSize: CGSize = .zero
+    private var explicitSize: CGSize? = nil
     private var pendingLayoutWorkItems: [DispatchWorkItem] = []
     var onDrawableSizeChanged: (() -> Void)?
 
@@ -43,6 +44,22 @@ final class MpvMetalContainerView: UIView {
         }
     }
 
+    func syncToSize(_ size: CGSize) {
+        guard size.width > 1, size.height > 1 else { return }
+        explicitSize = size
+        let targetBounds = CGRect(origin: .zero, size: size)
+        if bounds != targetBounds {
+            bounds = targetBounds
+        }
+        var targetFrame = frame
+        if targetFrame.size != size {
+            targetFrame.size = size
+            frame = targetFrame
+        }
+        _ = syncMetalLayer()
+        scheduleDeferredSync()
+    }
+
     func cancelPendingLayout() {
         pendingLayoutWorkItems.forEach { $0.cancel() }
         pendingLayoutWorkItems.removeAll()
@@ -61,19 +78,26 @@ final class MpvMetalContainerView: UIView {
 
     @discardableResult
     private func syncMetalLayer() -> Bool {
-        guard bounds.width > 1, bounds.height > 1 else { return false }
+        let targetSize: CGSize
+        if let exp = explicitSize, exp.width > 1, exp.height > 1 {
+            targetSize = exp
+        } else {
+            targetSize = bounds.size
+        }
+        guard targetSize.width > 1, targetSize.height > 1 else { return false }
         let screen = window?.screen ?? UIScreen.main
         let scale = max(screen.scale, screen.nativeScale)
         let newDrawableSize = CGSize(
-            width: (bounds.width * scale).rounded(.toNearestOrAwayFromZero),
-            height: (bounds.height * scale).rounded(.toNearestOrAwayFromZero)
+            width: (targetSize.width * scale).rounded(.toNearestOrAwayFromZero),
+            height: (targetSize.height * scale).rounded(.toNearestOrAwayFromZero)
         )
+        let targetRect = CGRect(origin: .zero, size: targetSize)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         metalLayer.contentsScale = scale
         metalLayer.position = .zero
-        metalLayer.frame = bounds
-        metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
+        metalLayer.frame = targetRect
+        metalLayer.bounds = targetRect
         let changed = newDrawableSize != lastDrawableSize || metalLayer.drawableSize != newDrawableSize
         if changed {
             metalLayer.drawableSize = newDrawableSize
@@ -102,6 +126,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private var isPaused: Bool = false
     private var isBuffering: Bool = true
     private var lastError: String? = nil
+    private var currentSubtitleText: String? = nil
 
     private var aspectMode: String = "fit"
     private var volumePercent: Double = 100.0
@@ -140,6 +165,12 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
 
     deinit {
         destroy()
+    }
+
+    func syncSurfaceSize(widthPt: Double, heightPt: Double) {
+        DispatchQueue.main.async { [weak self] in
+            self?.view.syncToSize(CGSize(width: widthPt, height: heightPt))
+        }
     }
 
     func containerView() -> UIView {
@@ -192,6 +223,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         mpv_observe_property(handle, 3, "pause", MPV_FORMAT_FLAG)
         mpv_observe_property(handle, 4, "paused-for-cache", MPV_FORMAT_FLAG)
         mpv_observe_property(handle, 5, "track-list/count", MPV_FORMAT_INT64)
+        mpv_observe_property(handle, 6, "sub-text", MPV_FORMAT_STRING)
 
         let initErr = mpv_initialize(handle)
         if initErr < 0 {
@@ -304,6 +336,15 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
             }
         case "track-list/count":
             refreshTracks()
+        case "sub-text":
+            if prop.format == MPV_FORMAT_STRING,
+               let cStrPtr = prop.data?.assumingMemoryBound(to: UnsafePointer<CChar>?.self).pointee {
+                let text = String(cString: cStrPtr).trimmingCharacters(in: .whitespacesAndNewlines)
+                currentSubtitleText = text.isEmpty ? nil : text
+            } else {
+                currentSubtitleText = nil
+            }
+            notifyState()
         default:
             break
         }
@@ -364,6 +405,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         let playing = !isPaused
         let buffering = isBuffering
         let err = lastError
+        let subText = currentSubtitleText
         nowPlaying?.updatePlayback(
             positionMs: pos,
             durationMs: dur,
@@ -378,7 +420,8 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                 durationMs: dur,
                 isPlaying: playing,
                 isBuffering: buffering,
-                errorMessage: err
+                errorMessage: err,
+                currentSubtitleText: subText
             )
         }
     }

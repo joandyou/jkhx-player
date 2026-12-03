@@ -58,7 +58,8 @@ final class IosWebViewPlayerSession: NSObject, IosPlayerSessionHandle, WKNavigat
                 durationMs: 0,
                 isPlaying: true,
                 isBuffering: true,
-                errorMessage: nil
+                errorMessage: nil,
+                currentSubtitleText: nil
             )
 
             if isEmbed {
@@ -100,7 +101,8 @@ final class IosWebViewPlayerSession: NSObject, IosPlayerSessionHandle, WKNavigat
             durationMs: 0,
             isPlaying: true,
             isBuffering: false,
-            errorMessage: nil
+            errorMessage: nil,
+            currentSubtitleText: nil
         )
     }
 
@@ -111,7 +113,8 @@ final class IosWebViewPlayerSession: NSObject, IosPlayerSessionHandle, WKNavigat
             durationMs: 0,
             isPlaying: false,
             isBuffering: false,
-            errorMessage: error.localizedDescription
+            errorMessage: error.localizedDescription,
+            currentSubtitleText: nil
         )
     }
 
@@ -163,6 +166,7 @@ final class IosWebViewPlayerSession: NSObject, IosPlayerSessionHandle, WKNavigat
 
     func updateNowPlaying(title: String, subtitle: String, artworkUrl: String?) {}
     func addExternalSubtitle(pathOrUrl: String, title: String) {}
+    func syncSurfaceSize(widthPt: Double, heightPt: Double) {}
 
     func destroy() {
         if isDestroyed { return }

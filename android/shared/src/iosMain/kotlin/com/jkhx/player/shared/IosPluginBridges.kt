@@ -86,7 +86,8 @@ interface IosPlayerEventListener {
         durationMs: Long,
         isPlaying: Boolean,
         isBuffering: Boolean,
-        errorMessage: String?
+        errorMessage: String?,
+        currentSubtitleText: String?
     )
 
     fun onTracksChanged(
@@ -124,6 +125,7 @@ interface IosPlayerSessionHandle {
     fun setScreenBrightness(value: Double)
     fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?)
     fun addExternalSubtitle(pathOrUrl: String, title: String)
+    fun syncSurfaceSize(widthPt: Double, heightPt: Double)
     fun destroy()
 }
 

@@ -92,6 +92,7 @@ import com.jkhx.player.shared.ui.components.glass.jkhxPlayerGlass
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -154,6 +155,8 @@ fun PlayerScreen(
     var voiceoverDuckingPercent by remember { mutableStateOf(container.getVoiceoverDuckingPercent()) }
     var voiceoverRate by remember { mutableStateOf(container.getVoiceoverRate()) }
     var lastSpokenCueIndex by remember { mutableStateOf(-1) }
+    var lastSpokenText by remember { mutableStateOf("") }
+    var ttsJob by remember { mutableStateOf<Job?>(null) }
     var subSearchQuery by remember(detail.slug) {
         mutableStateOf(detail.originName?.takeIf { it.isNotBlank() } ?: detail.name)
     }
@@ -222,6 +225,8 @@ fun PlayerScreen(
             latestController?.setVolume(targetVol)
         }
         onDispose {
+            ttsJob?.cancel()
+            ttsJob = null
             PlatformTts.setSpeakingCallback(null)
             PlatformTts.stop()
             saveProgressNow()
@@ -233,39 +238,59 @@ fun PlayerScreen(
     // Auto-stop TTS on pause
     LaunchedEffect(playbackState.isPlaying, voiceoverEnabled) {
         if (!playbackState.isPlaying || !voiceoverEnabled) {
+            ttsJob?.cancel()
+            ttsJob = null
+            lastSpokenText = ""
             PlatformTts.stop()
         }
     }
 
-    // Real-time AI Voiceover cue trigger
-    LaunchedEffect(playbackState.positionMs, playbackState.isPlaying, voiceoverEnabled, activeCues) {
-        if (!voiceoverEnabled || !playbackState.isPlaying || activeCues.isEmpty()) return@LaunchedEffect
-        val pos = playbackState.positionMs
-        val cue = activeCues.firstOrNull { pos in it.startMs..it.endMs }
-        if (cue != null && cue.index != lastSpokenCueIndex) {
-            lastSpokenCueIndex = cue.index
-            val spokenText = cue.text.replace('\n', ' ')
-            val gatewayEndpoint = container.getTtsGatewayEndpoint()
-            if (gatewayEndpoint.isNotBlank()) {
-                val bytes = container.ttsGatewayClient.synthesize(
-                    endpoint = gatewayEndpoint,
-                    apiKey = container.getTtsGatewayApiKey(),
-                    text = spokenText,
-                    voiceId = voiceoverVoiceId,
-                    speechRate = voiceoverRate
-                )
-                if (bytes != null && bytes.isNotEmpty()) {
-                    PlatformTts.playAudioBytes(bytes)
-                } else {
-                    PlatformTts.speak(
-                        text = spokenText,
-                        language = container.getVoiceoverLanguage(),
-                        rate = voiceoverRate
-                    )
-                }
+    // Real-time AI Voiceover cue trigger (supports parsed cues + live MPV sub-text; runs in scope.launch so position ticks don't cancel HTTP synthesis)
+    LaunchedEffect(
+        playbackState.positionMs,
+        playbackState.currentSubtitleText,
+        playbackState.isPlaying,
+        voiceoverEnabled,
+        activeCues
+    ) {
+        if (!voiceoverEnabled || !playbackState.isPlaying) return@LaunchedEffect
+
+        val nextText: String? = if (activeCues.isNotEmpty()) {
+            val pos = playbackState.positionMs
+            val cue = activeCues.firstOrNull { pos in it.startMs..it.endMs }
+            if (cue != null && cue.index != lastSpokenCueIndex) {
+                lastSpokenCueIndex = cue.index
+                cue.text.replace('\n', ' ').trim()
             } else {
+                null
+            }
+        } else {
+            playbackState.currentSubtitleText
+                ?.replace('\n', ' ')
+                ?.trim()
+                ?.takeIf { it.isNotBlank() && it != lastSpokenText }
+        }
+
+        if (!nextText.isNullOrBlank() && nextText != lastSpokenText) {
+            lastSpokenText = nextText
+            ttsJob?.cancel()
+            ttsJob = scope.launch {
+                val gatewayEndpoint = container.getTtsGatewayEndpoint()
+                if (gatewayEndpoint.isNotBlank()) {
+                    val bytes = container.ttsGatewayClient.synthesize(
+                        endpoint = gatewayEndpoint,
+                        apiKey = container.getTtsGatewayApiKey(),
+                        text = nextText,
+                        voiceId = voiceoverVoiceId,
+                        speechRate = voiceoverRate
+                    )
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        PlatformTts.playAudioBytes(bytes)
+                        return@launch
+                    }
+                }
                 PlatformTts.speak(
-                    text = spokenText,
+                    text = nextText,
                     language = container.getVoiceoverLanguage(),
                     rate = voiceoverRate
                 )

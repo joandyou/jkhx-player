@@ -16,7 +16,8 @@ data class PlayerPlaybackState(
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = true,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val currentSubtitleText: String? = null
 )
 
 data class SharedSubtitleStyle(

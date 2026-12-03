@@ -62,7 +62,13 @@ private enum class SharedProviderCategoryTab {
 
     fun matches(record: InstalledPluginRecord): Boolean = when (this) {
         ALL -> true
-        MOVIE -> !record.manifest.isStremioAddon && record.manifest.categoryType.equals("movie", ignoreCase = true)
+        MOVIE -> {
+            val norm = record.manifest.categoryType.lowercase().trim()
+            !record.manifest.isStremioAddon && (
+                norm == "movie" || norm == "movie_tv" || norm.isBlank() ||
+                    (norm != "comic" && norm != "novel" && norm != "live" && norm != "adult")
+            )
+        }
         COMIC -> !record.manifest.isStremioAddon && record.manifest.categoryType.equals("comic", ignoreCase = true)
         NOVEL -> !record.manifest.isStremioAddon && record.manifest.categoryType.equals("novel", ignoreCase = true)
         LIVE -> !record.manifest.isStremioAddon && record.manifest.categoryType.equals("live", ignoreCase = true)

@@ -245,11 +245,19 @@ class StremioBridgeClient(
     }
 
     fun normalizeServerUrl(rawUrl: String): String {
-        var url = rawUrl.trim()
+        var url = rawUrl.trim().filter { !it.isWhitespace() }
         url = when {
             url.startsWith("https://", ignoreCase = true) -> "https://" + url.substring(8)
             url.startsWith("http://", ignoreCase = true) -> "http://" + url.substring(7)
-            else -> "http://$url"
+            else -> {
+                val hostPart = url.substringBefore('/')
+                val isLocalOrIp = hostPart.startsWith("localhost", ignoreCase = true) ||
+                    hostPart.startsWith("127.") ||
+                    hostPart.startsWith("192.168.") ||
+                    hostPart.startsWith("10.") ||
+                    hostPart.contains(':')
+                if (isLocalOrIp) "http://$url" else "https://$url"
+            }
         }
         return url.trimEnd('/')
     }
@@ -389,6 +397,8 @@ class StremioBridgeClient(
             val start = currentTimeMillis()
             val resp = withTimeout(8_000L) {
                 client.get("$baseUrl/echo") {
+                    header("Accept", "*/*")
+                    header("User-Agent", "Mozilla/5.0")
                     if (!authHeader.isNullOrBlank()) {
                         header("Authorization", authHeader)
                     }
@@ -401,7 +411,26 @@ class StremioBridgeClient(
             } else if (resp.status.value == 401) {
                 StremioServerHealth(isOnline = false, version = "Auth 401")
             } else {
-                StremioServerHealth(isOnline = false, version = "HTTP ${resp.status.value}")
+                val settingsResp = withTimeout(8_000L) {
+                    client.get("$baseUrl/settings") {
+                        header("Accept", "application/json")
+                        header("User-Agent", "Mozilla/5.0")
+                        if (!authHeader.isNullOrBlank()) {
+                            header("Authorization", authHeader)
+                        }
+                    }
+                }
+                if (settingsResp.status.isSuccess()) {
+                    StremioServerHealth(
+                        isOnline = true,
+                        latencyMs = currentTimeMillis() - start,
+                        version = "TorrServer"
+                    )
+                } else {
+                    val bodyErr = runCatching { resp.bodyAsText().trim().take(40) }.getOrNull().orEmpty()
+                    val detail = if (bodyErr.isNotBlank()) "HTTP ${resp.status.value}: $bodyErr" else "HTTP ${resp.status.value}"
+                    StremioServerHealth(isOnline = false, version = detail)
+                }
             }
         } catch (e: Exception) {
             StremioServerHealth(isOnline = false, version = e.message?.take(60))

@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.UIKitView
 import com.jkhx.player.core.model.Subtitle
 import com.jkhx.player.shared.IosPlayerBridgeHolder
@@ -38,6 +40,7 @@ actual fun PlatformPlayerSurface(
     }
 
     key(url, useWebView, isEmbed) {
+        val density = LocalDensity.current
         val listener = remember {
             object : IosPlayerEventListener {
                 override fun onStateChanged(
@@ -45,7 +48,8 @@ actual fun PlatformPlayerSurface(
                     durationMs: Long,
                     isPlaying: Boolean,
                     isBuffering: Boolean,
-                    errorMessage: String?
+                    errorMessage: String?,
+                    currentSubtitleText: String?
                 ) {
                     onStateChanged(
                         PlayerPlaybackState(
@@ -53,7 +57,8 @@ actual fun PlatformPlayerSurface(
                             durationMs = durationMs,
                             isPlaying = isPlaying,
                             isBuffering = isBuffering,
-                            errorMessage = errorMessage
+                            errorMessage = errorMessage,
+                            currentSubtitleText = currentSubtitleText
                         )
                     )
                 }
@@ -116,7 +121,14 @@ actual fun PlatformPlayerSurface(
 
         UIKitView(
             factory = { session.containerView() },
-            modifier = modifier,
+            modifier = modifier.onSizeChanged { size ->
+                if (size.width > 1 && size.height > 1) {
+                    session.syncSurfaceSize(
+                        widthPt = with(density) { size.width.toDp().value.toDouble() },
+                        heightPt = with(density) { size.height.toDp().value.toDouble() }
+                    )
+                }
+            },
             update = { view ->
                 view.setNeedsLayout()
                 view.layoutIfNeeded()
