@@ -60,9 +60,14 @@ struct iOSApp: App {
             .path
 
         CrashBridge.install(crashLogPath: crashPath)
+        LocalHttpProxyServer.shared.start()
         IosPluginBridgesKt.registerIosPluginDrivers(
             quickJsDriver: IosQuickJsDriverImpl.shared,
             snifferDriver: IosHeadlessWebViewSniffer.shared
+        )
+        IosPluginBridgesKt.registerIosPlayerAndProxyDrivers(
+            playerDriver: IosPlayerDriverImpl.shared,
+            proxyDriver: LocalHttpProxyServer.shared
         )
         IosPluginBridgesKt.registerIosOrientationHandler { lockName in
             OrientationLockCoordinator.shared.apply(lockName: lockName)
@@ -71,7 +76,7 @@ struct iOSApp: App {
         MainViewControllerKt.logFromSwift(
             level: "INFO",
             tag: "App",
-            message: "iOSApp initialized; crash handler, QuickJS/Sniffer & orientation bridges registered"
+            message: "iOSApp initialized; crash handler, LocalProxy, QuickJS/Sniffer, MPV & orientation bridges registered"
         )
     }
 

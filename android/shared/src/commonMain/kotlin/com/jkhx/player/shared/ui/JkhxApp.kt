@@ -41,10 +41,12 @@ import com.jkhx.player.shared.ui.screens.DetailScreen
 import com.jkhx.player.shared.ui.screens.HomeScreen
 import com.jkhx.player.shared.ui.screens.LibraryScreen
 import com.jkhx.player.shared.ui.screens.MovieListScreen
+import com.jkhx.player.shared.ui.screens.PlayerScreen
 import com.jkhx.player.shared.ui.screens.PluginsScreen
 import com.jkhx.player.shared.ui.screens.ReaderScreen
 import com.jkhx.player.shared.ui.screens.SearchScreen
 import com.jkhx.player.shared.ui.screens.SettingsScreen
+import com.jkhx.player.shared.ui.screens.SharedStreamOption
 import com.jkhx.player.shared.ui.screens.StreamSelectionScreen
 import com.jkhx.player.shared.ui.theme.JkhxSharedTheme
 
@@ -84,6 +86,15 @@ sealed interface AppRoute {
         val server: EpisodeServer,
         val episode: EpisodeData,
         val initialStream: EpisodeStream? = null
+    ) : AppRoute
+
+    data class Player(
+        val providerId: String,
+        val detail: MovieDetail,
+        val server: EpisodeServer,
+        val episode: EpisodeData,
+        val initialStream: SharedStreamOption,
+        val allStreams: List<SharedStreamOption>
     ) : AppRoute
 
     data object Diagnostics : AppRoute
@@ -182,7 +193,29 @@ fun JkhxApp(
                                         initialStream = stream
                                     )
                                 }
+                            },
+                            onPlayStream = { selected, all ->
+                                pushRoute(
+                                    AppRoute.Player(
+                                        providerId = topRoute.providerId,
+                                        detail = topRoute.detail,
+                                        server = topRoute.server,
+                                        episode = topRoute.episode,
+                                        initialStream = selected,
+                                        allStreams = all
+                                    )
+                                )
                             }
+                        )
+                        is AppRoute.Player -> PlayerScreen(
+                            container = container,
+                            providerId = topRoute.providerId,
+                            detail = topRoute.detail,
+                            server = topRoute.server,
+                            episode = topRoute.episode,
+                            initialStream = topRoute.initialStream,
+                            allStreams = topRoute.allStreams,
+                            onBack = { popRoute() }
                         )
                         is AppRoute.Reader -> ReaderScreen(
                             container = container,

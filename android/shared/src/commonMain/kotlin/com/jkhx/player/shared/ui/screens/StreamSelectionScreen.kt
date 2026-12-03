@@ -80,6 +80,7 @@ fun StreamSelectionScreen(
     episode: EpisodeData,
     onBack: () -> Unit,
     onOpenReader: (EpisodeStream) -> Unit,
+    onPlayStream: (SharedStreamOption, List<SharedStreamOption>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -91,7 +92,6 @@ fun StreamSelectionScreen(
     var isResolving by remember { mutableStateOf(true) }
     var streamOptions by remember { mutableStateOf<List<SharedStreamOption>>(emptyList()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    var selectedOption by remember { mutableStateOf<SharedStreamOption?>(null) }
     var redirectedToReader by remember { mutableStateOf(false) }
 
     fun resolveAll() {
@@ -292,7 +292,7 @@ fun StreamSelectionScreen(
                                 if (option.stream.images.isNotEmpty() || !option.stream.content.isNullOrBlank()) {
                                     onOpenReader(option.stream)
                                 } else {
-                                    selectedOption = option
+                                    onPlayStream(option, streamOptions)
                                 }
                             }
                     ) {
@@ -352,40 +352,6 @@ fun StreamSelectionScreen(
                 }
             }
         }
-    }
-
-    selectedOption?.let { option ->
-        AlertDialog(
-            onDismissRequest = { selectedOption = null },
-            title = { Text(option.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(dimens.space8)) {
-                    Text(strings.streamReadyNotice, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "${strings.streamTypeLabel}: ${option.stream.type.uppercase()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        "${strings.subtitlesCountLabel}: ${option.stream.subtitles.size} • ${strings.headersCountLabel}: ${option.stream.headers.size}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantic.subText
-                    )
-                    Text(
-                        "${strings.streamUrlLabel}: ${option.stream.url}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantic.subText,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedOption = null }) {
-                    Text(strings.close)
-                }
-            }
-        )
     }
 }
 

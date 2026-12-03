@@ -19,6 +19,10 @@
 		B10000000000000000000005 /* libregexp.c in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000005 /* libregexp.c */; };
 		B10000000000000000000006 /* libunicode.c in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000006 /* libunicode.c */; };
 		B10000000000000000000007 /* dtoa.c in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000007 /* dtoa.c */; };
+		C10000000000000000000001 /* LocalHttpProxyServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000001 /* LocalHttpProxyServer.swift */; };
+		C10000000000000000000002 /* IosMpvPlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000002 /* IosMpvPlayerController.swift */; };
+		C10000000000000000000003 /* IosWebViewPlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000003 /* IosWebViewPlayerController.swift */; };
+		C10000000000000000000010 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = C50000000000000000000002 /* MPVKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +44,9 @@
 		B20000000000000000000006 /* libunicode.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = libunicode.c; path = "../../../android/plugin/runtime/src/main/cpp/quickjs/libunicode.c"; sourceTree = "<group>"; };
 		B20000000000000000000007 /* dtoa.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = dtoa.c; path = "../../../android/plugin/runtime/src/main/cpp/quickjs/dtoa.c"; sourceTree = "<group>"; };
 		B20000000000000000000008 /* JkhxQuickJsBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JkhxQuickJsBridge.h; sourceTree = "<group>"; };
+		C20000000000000000000001 /* LocalHttpProxyServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHttpProxyServer.swift; sourceTree = "<group>"; };
+		C20000000000000000000002 /* IosMpvPlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosMpvPlayerController.swift; sourceTree = "<group>"; };
+		C20000000000000000000003 /* IosWebViewPlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWebViewPlayerController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -47,6 +54,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C10000000000000000000010 /* MPVKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -73,6 +81,8 @@
 				A30000000000000000000003 /* CrashHandler */,
 				B30000000000000000000001 /* QuickJS */,
 				B30000000000000000000002 /* Sniffer */,
+				C30000000000000000000001 /* Proxy */,
+				C30000000000000000000002 /* Player */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
@@ -109,6 +119,23 @@
 			path = Sniffer;
 			sourceTree = "<group>";
 		};
+		C30000000000000000000001 /* Proxy */ = {
+			isa = PBXGroup;
+			children = (
+				C20000000000000000000001 /* LocalHttpProxyServer.swift */,
+			);
+			path = Proxy;
+			sourceTree = "<group>";
+		};
+		C30000000000000000000002 /* Player */ = {
+			isa = PBXGroup;
+			children = (
+				C20000000000000000000002 /* IosMpvPlayerController.swift */,
+				C20000000000000000000003 /* IosWebViewPlayerController.swift */,
+			);
+			path = Player;
+			sourceTree = "<group>";
+		};
 		A30000000000000000000004 /* Configuration */ = {
 			isa = PBXGroup;
 			children = (
@@ -142,6 +169,9 @@
 			dependencies = (
 			);
 			name = iosApp;
+			packageProductDependencies = (
+				C50000000000000000000002 /* MPVKit */,
+			);
 			productName = iosApp;
 			productReference = A20000000000000000000010 /* JKHXPlayer.app */;
 			productType = "com.apple.product-type.application";
@@ -170,6 +200,9 @@
 				Base,
 			);
 			mainGroup = A30000000000000000000001;
+			packageReferences = (
+				C50000000000000000000001 /* XCRemoteSwiftPackageReference "MPVKit" */,
+			);
 			productRefGroup = A30000000000000000000005 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -228,6 +261,9 @@
 				B10000000000000000000005 /* libregexp.c in Sources */,
 				B10000000000000000000006 /* libunicode.c in Sources */,
 				B10000000000000000000007 /* dtoa.c in Sources */,
+				C10000000000000000000001 /* LocalHttpProxyServer.swift in Sources */,
+				C10000000000000000000002 /* IosMpvPlayerController.swift in Sources */,
+				C10000000000000000000003 /* IosWebViewPlayerController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -392,6 +428,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C50000000000000000000001 /* XCRemoteSwiftPackageReference "MPVKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/mpvkit/MPVKit.git";
+			requirement = {
+				kind = exactVersion;
+				version = 1.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C50000000000000000000002 /* MPVKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C50000000000000000000001 /* XCRemoteSwiftPackageReference "MPVKit" */;
+			productName = MPVKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A50000000000000000000001 /* Project object */;
 }

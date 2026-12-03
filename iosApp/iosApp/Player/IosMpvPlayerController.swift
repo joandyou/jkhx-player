@@ -1,0 +1,423 @@
+import Foundation
+import UIKit
+import AVFoundation
+import Metal
+import Libmpv
+import JkhxShared
+
+final class MpvMetalContainerView: UIView {
+    let metalLayer = CAMetalLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        metalLayer.framebufferOnly = true
+        metalLayer.backgroundColor = UIColor.black.cgColor
+        metalLayer.pixelFormat = .bgra8Unorm
+        layer.addSublayer(metalLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        metalLayer.frame = bounds
+        metalLayer.contentsScale = scale
+        metalLayer.drawableSize = CGSize(
+            width: max(1, bounds.width * scale),
+            height: max(1, bounds.height * scale)
+        )
+        CATransaction.commit()
+    }
+}
+
+final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
+    private let view = MpvMetalContainerView(frame: .zero)
+    private let listener: IosPlayerEventListener
+    private let eventQueue = DispatchQueue(label: "com.jkhx.mpv.events", qos: .userInitiated)
+    private let stateLock = NSLock()
+
+    private var mpv: OpaquePointer?
+    private var isDestroyed = false
+
+    private var currentPositionMs: Int64 = 0
+    private var currentDurationMs: Int64 = 0
+    private var isPaused: Bool = false
+    private var isBuffering: Bool = true
+    private var lastError: String? = nil
+
+    init(listener: IosPlayerEventListener) {
+        self.listener = listener
+        super.init()
+        configureAudioSession()
+        setupMpv()
+    }
+
+    deinit {
+        destroy()
+    }
+
+    func containerView() -> UIView {
+        return view
+    }
+
+    private func configureAudioSession() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
+            try session.setActive(true)
+        } catch {
+            MainViewControllerKt.logFromSwift(
+                level: "WARN",
+                tag: "MPV",
+                message: "AVAudioSession error: \(error.localizedDescription)"
+            )
+        }
+    }
+
+    private func setupMpv() {
+        guard let handle = mpv_create() else {
+            lastError = "mpv_create failed"
+            notifyState()
+            return
+        }
+        mpv = handle
+
+        var layerPtr = Int64(Int(bitPattern: Unmanaged.passUnretained(view.metalLayer).toOpaque()))
+        mpv_set_option(handle, "wid", MPV_FORMAT_INT64, &layerPtr)
+        mpv_set_option_string(handle, "vo", "gpu-next")
+        mpv_set_option_string(handle, "gpu-api", "vulkan")
+        mpv_set_option_string(handle, "gpu-context", "moltenvk")
+        mpv_set_option_string(handle, "hwdec", "videotoolbox")
+        mpv_set_option_string(handle, "hwdec-software-fallback", "300")
+        mpv_set_option_string(handle, "ao", "audiounit")
+        mpv_set_option_string(handle, "audio-fallback-to-null", "yes")
+        mpv_set_option_string(handle, "volume-max", "200")
+        mpv_set_option_string(handle, "cache", "yes")
+        mpv_set_option_string(handle, "demuxer-max-bytes", "64MiB")
+        mpv_set_option_string(handle, "keep-open", "yes")
+        mpv_set_option_string(handle, "sub-auto", "fuzzy")
+        mpv_set_option_string(handle, "ytdl", "no")
+
+        mpv_observe_property(handle, 1, "time-pos", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(handle, 2, "duration", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(handle, 3, "pause", MPV_FORMAT_FLAG)
+        mpv_observe_property(handle, 4, "paused-for-cache", MPV_FORMAT_FLAG)
+        mpv_observe_property(handle, 5, "track-list/count", MPV_FORMAT_INT64)
+
+        let initErr = mpv_initialize(handle)
+        if initErr < 0 {
+            lastError = String(cString: mpv_error_string(initErr))
+            mpv_terminate_destroy(handle)
+            mpv = nil
+            notifyState()
+            return
+        }
+
+        MainViewControllerKt.logFromSwift(
+            level: "INFO",
+            tag: "MPV",
+            message: "Initialized libmpv (vo=gpu-next, gpu-context=moltenvk, hwdec=videotoolbox)"
+        )
+        startEventLoop()
+    }
+
+    private func startEventLoop() {
+        eventQueue.async { [weak self] in
+            while true {
+                guard let self else { break }
+                self.stateLock.lock()
+                let destroyed = self.isDestroyed
+                let handle = self.mpv
+                self.stateLock.unlock()
+
+                if destroyed || handle == nil { break }
+
+                guard let eventPtr = mpv_wait_event(handle, 0.25) else { continue }
+                let event = eventPtr.pointee
+
+                switch event.event_id {
+                case MPV_EVENT_SHUTDOWN:
+                    return
+                case MPV_EVENT_START_FILE:
+                    self.isBuffering = true
+                    self.lastError = nil
+                    self.notifyState()
+                case MPV_EVENT_FILE_LOADED, MPV_EVENT_PLAYBACK_RESTART:
+                    self.isBuffering = false
+                    self.refreshTracks()
+                    self.notifyState()
+                case MPV_EVENT_END_FILE:
+                    if let endData = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee,
+                       endData.reason == MPV_END_FILE_REASON_ERROR {
+                        self.lastError = String(cString: mpv_error_string(endData.error))
+                        self.isBuffering = false
+                        self.notifyState()
+                    }
+                case MPV_EVENT_PROPERTY_CHANGE:
+                    if let prop = event.data?.assumingMemoryBound(to: mpv_event_property.self).pointee,
+                       let namePtr = prop.name {
+                        let name = String(cString: namePtr)
+                        self.handlePropertyChange(name: name, prop: prop)
+                    }
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    private func handlePropertyChange(name: String, prop: mpv_event_property) {
+        switch name {
+        case "time-pos":
+            if prop.format == MPV_FORMAT_DOUBLE, let ptr = prop.data?.assumingMemoryBound(to: Double.self) {
+                currentPositionMs = Int64(max(0, ptr.pointee * 1000.0))
+                notifyState()
+            }
+        case "duration":
+            if prop.format == MPV_FORMAT_DOUBLE, let ptr = prop.data?.assumingMemoryBound(to: Double.self) {
+                currentDurationMs = Int64(max(0, ptr.pointee * 1000.0))
+                notifyState()
+            }
+        case "pause":
+            if prop.format == MPV_FORMAT_FLAG, let ptr = prop.data?.assumingMemoryBound(to: Int32.self) {
+                isPaused = ptr.pointee != 0
+                notifyState()
+            }
+        case "paused-for-cache":
+            if prop.format == MPV_FORMAT_FLAG, let ptr = prop.data?.assumingMemoryBound(to: Int32.self) {
+                isBuffering = ptr.pointee != 0
+                notifyState()
+            }
+        case "track-list/count":
+            refreshTracks()
+        default:
+            break
+        }
+    }
+
+    private func refreshTracks() {
+        stateLock.lock()
+        let handle = mpv
+        let destroyed = isDestroyed
+        stateLock.unlock()
+        guard let handle, !destroyed else { return }
+
+        var count: Int64 = 0
+        mpv_get_property(handle, "track-list/count", MPV_FORMAT_INT64, &count)
+
+        var audioTracks: [IosPlayerTrackInfo] = []
+        var subTracks: [IosPlayerTrackInfo] = []
+
+        for idx in 0..<Int(count) {
+            guard let typeStr = getStringProp(handle, "track-list/\(idx)/type") else { continue }
+            var trackId: Int64 = 0
+            mpv_get_property(handle, "track-list/\(idx)/id", MPV_FORMAT_INT64, &trackId)
+            var selectedFlag: Int32 = 0
+            mpv_get_property(handle, "track-list/\(idx)/selected", MPV_FORMAT_FLAG, &selectedFlag)
+            let lang = getStringProp(handle, "track-list/\(idx)/lang")
+            let title = getStringProp(handle, "track-list/\(idx)/title")
+                ?? lang
+                ?? "\(typeStr.capitalized) #\(trackId)"
+
+            let info = IosPlayerTrackInfo(
+                id: Int32(trackId),
+                title: title,
+                language: lang,
+                isSelected: selectedFlag != 0
+            )
+            if typeStr == "audio" {
+                audioTracks.append(info)
+            } else if typeStr == "sub" {
+                subTracks.append(info)
+            }
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isDestroyed else { return }
+            self.listener.onTracksChanged(audioTracks: audioTracks, subtitleTracks: subTracks)
+        }
+    }
+
+    private func getStringProp(_ handle: OpaquePointer, _ name: String) -> String? {
+        guard let cStr = mpv_get_property_string(handle, name) else { return nil }
+        defer { mpv_free(cStr) }
+        return String(cString: cStr)
+    }
+
+    private func notifyState() {
+        let pos = currentPositionMs
+        let dur = currentDurationMs
+        let playing = !isPaused
+        let buffering = isBuffering
+        let err = lastError
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isDestroyed else { return }
+            self.listener.onStateChanged(
+                positionMs: pos,
+                durationMs: dur,
+                isPlaying: playing,
+                isBuffering: buffering,
+                errorMessage: err
+            )
+        }
+    }
+
+    func load(
+        url: String,
+        headers: [String: String],
+        subtitles: [IosSubtitleItem],
+        isEmbed: Bool,
+        startPositionMs: Int64
+    ) {
+        eventQueue.async { [weak self] in
+            guard let self else { return }
+            self.stateLock.lock()
+            let handle = self.mpv
+            let destroyed = self.isDestroyed
+            self.stateLock.unlock()
+            guard let handle, !destroyed else { return }
+
+            let shouldProxy = !headers.isEmpty || url.lowercased().contains(".m3u8")
+            let playUrl = shouldProxy
+                ? LocalHttpProxyServer.shared.proxify(url: url, headers: headers)
+                : url
+
+            if startPositionMs > 1000 {
+                let startSec = String(format: "%.2f", Double(startPositionMs) / 1000.0)
+                mpv_set_option_string(handle, "start", startSec)
+            } else {
+                mpv_set_option_string(handle, "start", "0")
+            }
+
+            MainViewControllerKt.logFromSwift(
+                level: "INFO",
+                tag: "MPV",
+                message: "Loading stream via \(shouldProxy ? "LocalProxy" : "Direct")"
+            )
+
+            self.sendCommand(handle, ["loadfile", playUrl, "replace"])
+
+            for sub in subtitles where !sub.url.isEmpty {
+                let subUrl = headers.isEmpty
+                    ? sub.url
+                    : LocalHttpProxyServer.shared.proxify(url: sub.url, headers: headers)
+                self.sendCommand(handle, ["sub-add", subUrl, "auto", sub.label, sub.language])
+            }
+        }
+    }
+
+    func play() {
+        eventQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            var flag: Int32 = 0
+            mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &flag)
+        }
+    }
+
+    func pause() {
+        eventQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            var flag: Int32 = 1
+            mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &flag)
+        }
+    }
+
+    func seekTo(positionMs: Int64) {
+        eventQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            let secStr = String(format: "%.3f", Double(max(0, positionMs)) / 1000.0)
+            self.sendCommand(handle, ["seek", secStr, "absolute"])
+        }
+    }
+
+    func setSpeed(rate: Double) {
+        eventQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            var val = rate
+            mpv_set_property(handle, "speed", MPV_FORMAT_DOUBLE, &val)
+        }
+    }
+
+    func selectAudioTrack(trackId: Int32) {
+        eventQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            var val = Int64(trackId)
+            mpv_set_property(handle, "aid", MPV_FORMAT_INT64, &val)
+        }
+    }
+
+    func selectSubtitleTrack(trackId: Int32) {
+        eventQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            if trackId <= 0 {
+                mpv_set_property_string(handle, "sid", "no")
+            } else {
+                var val = Int64(trackId)
+                mpv_set_property(handle, "sid", MPV_FORMAT_INT64, &val)
+            }
+        }
+    }
+
+    func destroy() {
+        stateLock.lock()
+        if isDestroyed {
+            stateLock.unlock()
+            return
+        }
+        isDestroyed = true
+        let handle = mpv
+        mpv = nil
+        stateLock.unlock()
+
+        if let handle {
+            eventQueue.async {
+                var args: [UnsafePointer<CChar>?] = [strdup("quit"), nil]
+                args.withUnsafeMutableBufferPointer { buf in
+                    mpv_command(handle, buf.baseAddress)
+                }
+                if let ptr = args[0] { free(UnsafeMutableRawPointer(mutating: ptr)) }
+                mpv_terminate_destroy(handle)
+                MainViewControllerKt.logFromSwift(
+                    level: "INFO",
+                    tag: "MPV",
+                    message: "libmpv destroyed cleanly"
+                )
+            }
+        }
+    }
+
+    private func sendCommand(_ handle: OpaquePointer, _ args: [String]) {
+        var cStrings: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
+        cStrings.append(nil)
+        defer {
+            for ptr in cStrings where ptr != nil {
+                free(ptr)
+            }
+        }
+        var constPtrs: [UnsafePointer<CChar>?] = cStrings.map { UnsafePointer($0) }
+        constPtrs.withUnsafeMutableBufferPointer { buf in
+            mpv_command(handle, buf.baseAddress)
+        }
+    }
+}
+
+final class IosPlayerDriverImpl: NSObject, IosPlayerSwiftDriver {
+    static let shared = IosPlayerDriverImpl()
+    private override init() { super.init() }
+
+    func createSession(
+        useWebView: Bool,
+        listener: IosPlayerEventListener
+    ) -> IosPlayerSessionHandle {
+        if useWebView {
+            return IosWebViewPlayerSession(listener: listener)
+        }
+        return IosMpvPlayerSession(listener: listener)
+    }
+}

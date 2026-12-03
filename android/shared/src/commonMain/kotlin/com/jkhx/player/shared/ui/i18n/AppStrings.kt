@@ -154,7 +154,18 @@ data class AppStrings(
     val readerThemeSepia: String,
     val readerFontSize: String,
     val readerPageCounter: String,
-    val readerNoContent: String
+    val readerNoContent: String,
+
+    // Player
+    val playerBuffering: String,
+    val playerSpeed: String,
+    val playerAudio: String,
+    val playerSubtitles: String,
+    val playerSubtitlesOff: String,
+    val playerStreams: String,
+    val playerSwitchToWebView: String,
+    val playerSwitchToMpv: String,
+    val playerErrorFallback: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -287,7 +298,17 @@ val VietnameseStrings = AppStrings(
     readerThemeSepia = "Sepia",
     readerFontSize = "Cỡ chữ",
     readerPageCounter = "Trang",
-    readerNoContent = "Không có nội dung chương để hiển thị."
+    readerNoContent = "Không có nội dung chương để hiển thị.",
+
+    playerBuffering = "Đang tải luồng phát...",
+    playerSpeed = "Tốc độ",
+    playerAudio = "Âm thanh",
+    playerSubtitles = "Phụ đề",
+    playerSubtitlesOff = "Tắt phụ đề",
+    playerStreams = "Nguồn phát",
+    playerSwitchToWebView = "Chuyển WebView",
+    playerSwitchToMpv = "Chuyển MPV",
+    playerErrorFallback = "Lỗi phát luồng. Bạn có thể chuyển sang WebView hoặc chọn nguồn khác."
 )
 
 val EnglishStrings = AppStrings(
@@ -420,7 +441,17 @@ val EnglishStrings = AppStrings(
     readerThemeSepia = "Sepia",
     readerFontSize = "Font size",
     readerPageCounter = "Page",
-    readerNoContent = "No chapter content available."
+    readerNoContent = "No chapter content available.",
+
+    playerBuffering = "Buffering stream...",
+    playerSpeed = "Speed",
+    playerAudio = "Audio",
+    playerSubtitles = "Subtitles",
+    playerSubtitlesOff = "Off",
+    playerStreams = "Streams",
+    playerSwitchToWebView = "Use WebView",
+    playerSwitchToMpv = "Use MPV",
+    playerErrorFallback = "Playback error. Try switching to WebView or another stream."
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

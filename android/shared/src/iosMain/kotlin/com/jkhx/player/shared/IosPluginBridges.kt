@@ -66,3 +66,74 @@ fun registerIosPluginDrivers(
 fun registerIosOrientationHandler(callback: (String) -> Unit) {
     com.jkhx.player.shared.platform.PlatformOrientation.registerIosHandler(callback)
 }
+
+data class IosPlayerTrackInfo(
+    val id: Int,
+    val title: String,
+    val language: String?,
+    val isSelected: Boolean
+)
+
+data class IosSubtitleItem(
+    val url: String,
+    val label: String,
+    val language: String
+)
+
+interface IosPlayerEventListener {
+    fun onStateChanged(
+        positionMs: Long,
+        durationMs: Long,
+        isPlaying: Boolean,
+        isBuffering: Boolean,
+        errorMessage: String?
+    )
+
+    fun onTracksChanged(
+        audioTracks: List<IosPlayerTrackInfo>,
+        subtitleTracks: List<IosPlayerTrackInfo>
+    )
+}
+
+interface IosPlayerSessionHandle {
+    fun containerView(): platform.UIKit.UIView
+    fun load(
+        url: String,
+        headers: Map<String, String>,
+        subtitles: List<IosSubtitleItem>,
+        isEmbed: Boolean,
+        startPositionMs: Long
+    )
+    fun play()
+    fun pause()
+    fun seekTo(positionMs: Long)
+    fun setSpeed(rate: Double)
+    fun selectAudioTrack(trackId: Int)
+    fun selectSubtitleTrack(trackId: Int)
+    fun destroy()
+}
+
+interface IosPlayerSwiftDriver {
+    fun createSession(
+        useWebView: Boolean,
+        listener: IosPlayerEventListener
+    ): IosPlayerSessionHandle
+}
+
+interface IosLocalProxySwiftDriver {
+    fun proxify(url: String, headers: Map<String, String>): String
+    fun statusText(): String
+}
+
+internal object IosPlayerBridgeHolder {
+    var playerDriver: IosPlayerSwiftDriver? = null
+    var proxyDriver: IosLocalProxySwiftDriver? = null
+}
+
+fun registerIosPlayerAndProxyDrivers(
+    playerDriver: IosPlayerSwiftDriver,
+    proxyDriver: IosLocalProxySwiftDriver
+) {
+    IosPlayerBridgeHolder.playerDriver = playerDriver
+    IosPlayerBridgeHolder.proxyDriver = proxyDriver
+}
