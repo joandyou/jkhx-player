@@ -2,10 +2,10 @@ import Foundation
 import JkhxShared
 
 private final class BridgeHandlerBox {
-    let callback: Plugin_runtimeNativeBridgeCallback
+    let onNativeCall: (String, String) -> String
 
-    init(callback: Plugin_runtimeNativeBridgeCallback) {
-        self.callback = callback
+    init(onNativeCall: @escaping (String, String) -> String) {
+        self.onNativeCall = onNativeCall
     }
 }
 
@@ -20,11 +20,11 @@ private func jkhxCDispatchCallback(
     let box = Unmanaged<BridgeHandlerBox>.fromOpaque(userData).takeUnretainedValue()
     let action = actionPtr.map { String(cString: $0) } ?? ""
     let payload = payloadPtr.map { String(cString: $0) } ?? ""
-    let result = box.callback.onNativeCall(action: action, payloadJson: payload)
+    let result = box.onNativeCall(action, payload)
     return strdup(result)
 }
 
-final class IosQuickJsDriverImpl: NSObject, Plugin_runtimeIosQuickJsDriver {
+final class IosQuickJsDriverImpl: NSObject, IosQuickJsSwiftDriver {
     static let shared = IosQuickJsDriverImpl()
 
     private let lock = NSLock()
@@ -97,8 +97,8 @@ final class IosQuickJsDriverImpl: NSObject, Plugin_runtimeIosQuickJsDriver {
         return result
     }
 
-    func registerBridge(ctxPtr: Int64, bridgeHandler: Plugin_runtimeNativeBridgeCallback) {
-        let box = BridgeHandlerBox(callback: bridgeHandler)
+    func registerBridge(ctxPtr: Int64, onNativeCall: @escaping (String, String) -> String) {
+        let box = BridgeHandlerBox(onNativeCall: onNativeCall)
         lock.lock()
         handlerBoxes[ctxPtr] = box
         lock.unlock()

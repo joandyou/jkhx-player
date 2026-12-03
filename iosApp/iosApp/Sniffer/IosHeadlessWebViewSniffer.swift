@@ -19,7 +19,7 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
-final class IosHeadlessWebViewSniffer: NSObject, Plugin_runtimePlatformWebviewSniffer {
+final class IosHeadlessWebViewSniffer: NSObject, IosSnifferSwiftDriver {
     static let shared = IosHeadlessWebViewSniffer()
 
     private static let adBlockRulesJson = """

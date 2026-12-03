@@ -13,8 +13,10 @@ struct iOSApp: App {
             .path
 
         CrashBridge.install(crashLogPath: crashPath)
-        Plugin_runtimeIosQuickJsRegistry.shared.driver = IosQuickJsDriverImpl.shared
-        Plugin_runtimeIosQuickJsRegistry.shared.webviewSniffer = IosHeadlessWebViewSniffer.shared
+        IosPluginBridgesKt.registerIosPluginDrivers(
+            quickJsDriver: IosQuickJsDriverImpl.shared,
+            snifferDriver: IosHeadlessWebViewSniffer.shared
+        )
 
         MainViewControllerKt.logFromSwift(
             level: "INFO",
