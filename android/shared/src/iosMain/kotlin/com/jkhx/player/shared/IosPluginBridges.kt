@@ -62,3 +62,7 @@ fun registerIosPluginDrivers(
         ): String? = snifferDriver.sniff(url, injectJs, timeoutMs, headers)
     }
 }
+
+fun registerIosOrientationHandler(callback: (String) -> Unit) {
+    com.jkhx.player.shared.platform.PlatformOrientation.registerIosHandler(callback)
+}

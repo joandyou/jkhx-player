@@ -14,7 +14,3 @@ actual object PlatformOrientation {
         handler?.invoke(lock.name)
     }
 }
-
-fun registerIosOrientationHandler(callback: (String) -> Unit) {
-    PlatformOrientation.registerIosHandler(callback)
-}

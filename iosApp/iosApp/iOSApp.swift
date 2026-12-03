@@ -28,8 +28,10 @@ final class OrientationLockCoordinator {
             else {
                 return
             }
-            windowScene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
             if #available(iOS 16.0, *) {
+                windowScene.windows.first(where: { $0.isKeyWindow })?
+                    .rootViewController?
+                    .setNeedsUpdateOfSupportedInterfaceOrientations()
                 windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
             }
         }
@@ -62,7 +64,7 @@ struct iOSApp: App {
             quickJsDriver: IosQuickJsDriverImpl.shared,
             snifferDriver: IosHeadlessWebViewSniffer.shared
         )
-        PlatformOrientation_iosKt.registerIosOrientationHandler { lockName in
+        IosPluginBridgesKt.registerIosOrientationHandler { lockName in
             OrientationLockCoordinator.shared.apply(lockName: lockName)
         }
 
