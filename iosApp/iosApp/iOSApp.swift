@@ -69,6 +69,7 @@ struct iOSApp: App {
             playerDriver: IosPlayerDriverImpl.shared,
             proxyDriver: LocalHttpProxyServer.shared
         )
+        IosPluginBridgesKt.registerIosTtsDriver(driver: IosTtsEngine.shared)
         IosPluginBridgesKt.registerIosOrientationHandler { lockName in
             OrientationLockCoordinator.shared.apply(lockName: lockName)
         }

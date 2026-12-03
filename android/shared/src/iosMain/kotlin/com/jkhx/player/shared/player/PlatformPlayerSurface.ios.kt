@@ -85,6 +85,8 @@ actual fun PlatformPlayerSurface(
                     override fun setScreenBrightness(value: Double) = s.setScreenBrightness(value)
                     override fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?) =
                         s.updateNowPlaying(title, subtitle, artworkUrl)
+                    override fun addExternalSubtitle(pathOrUrl: String, title: String) =
+                        s.addExternalSubtitle(pathOrUrl, title)
                     override fun release() = s.destroy()
                 }
                 onControllerReady(controller)

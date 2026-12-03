@@ -31,6 +31,7 @@ interface SharedPlayerController {
     fun setVolume(percent: Double)
     fun setScreenBrightness(value: Double)
     fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?)
+    fun addExternalSubtitle(pathOrUrl: String, title: String)
     fun release()
 }
 

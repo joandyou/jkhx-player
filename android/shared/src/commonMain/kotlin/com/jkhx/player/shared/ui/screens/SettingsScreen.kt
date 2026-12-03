@@ -2,6 +2,7 @@ package com.jkhx.player.shared.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,23 +14,40 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.logging.LogPlatform
 import com.jkhx.player.shared.ui.i18n.AppLanguage
@@ -37,6 +55,9 @@ import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
 import com.jkhx.player.shared.ui.theme.SharedThemeMode
+import com.jkhx.player.shared.ui.theme.SuccessGreen
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -49,16 +70,35 @@ fun SettingsScreen(
     val strings = LocalAppStrings.current
     val dimens = SharedAppTheme.dimens
     val semantic = SharedAppTheme.colors
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
 
     val currentTheme by container.themeMode.collectAsState()
     val currentLanguage by container.language.collectAsState()
     val showAdult by container.showAdult.collectAsState()
+
+    var geminiKey by remember { mutableStateOf(container.getGeminiApiKey()) }
+    var geminiModel by remember { mutableStateOf(container.getGeminiModel()) }
+    var openSubKey by remember { mutableStateOf(container.getOpenSubtitlesApiKey()) }
+    var subdlKey by remember { mutableStateOf(container.getSubdlApiKey()) }
+    var voiceoverRate by remember { mutableStateOf(container.getVoiceoverRate()) }
+    var testingGemini by remember { mutableStateOf(false) }
+    var geminiTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    fun dismissKeyboard() {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { dismissKeyboard() })
+            }
     ) {
         Text(
             text = strings.settingsTitle,
@@ -155,6 +195,146 @@ fun SettingsScreen(
                             checked = showAdult,
                             onCheckedChange = { container.setShowAdult(it) }
                         )
+                    }
+                }
+            }
+
+            // AI Services & Subtitles
+            item {
+                Text(
+                    text = strings.aiServicesSection,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(dimens.space8))
+                Card(
+                    shape = ShapeTokens.Card,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(dimens.space16),
+                        verticalArrangement = Arrangement.spacedBy(dimens.space10)
+                    ) {
+                        OutlinedTextField(
+                            value = geminiKey,
+                            onValueChange = { geminiKey = it },
+                            label = { Text(strings.geminiApiKeyLabel) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                container.setGeminiApiKey(geminiKey)
+                                dismissKeyboard()
+                            }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = geminiModel,
+                            onValueChange = { geminiModel = it },
+                            label = { Text(strings.geminiModelLabel) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                container.setGeminiModel(geminiModel)
+                                dismissKeyboard()
+                            }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(dimens.space8),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    dismissKeyboard()
+                                    container.setGeminiApiKey(geminiKey)
+                                    container.setGeminiModel(geminiModel)
+                                    scope.launch {
+                                        testingGemini = true
+                                        geminiTestResult = container.subtitleService.testGeminiConnection(geminiKey, geminiModel)
+                                        testingGemini = false
+                                    }
+                                },
+                                enabled = !testingGemini,
+                                shape = ShapeTokens.Button
+                            ) {
+                                if (testingGemini) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Text(strings.testConnection)
+                                }
+                            }
+                            geminiTestResult?.let { (ok, msg) ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (ok) SuccessGreen else MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = openSubKey,
+                            onValueChange = { openSubKey = it },
+                            label = { Text(strings.openSubtitlesKeyLabel) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                container.setOpenSubtitlesApiKey(openSubKey)
+                                dismissKeyboard()
+                            }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = subdlKey,
+                            onValueChange = { subdlKey = it },
+                            label = { Text(strings.subdlKeyLabel) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                container.setSubdlApiKey(subdlKey)
+                                dismissKeyboard()
+                            }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(strings.voiceoverRateLabel, style = MaterialTheme.typography.bodyMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = {
+                                    val next = (((voiceoverRate * 10).roundToInt()) - 1).coerceIn(5, 20)
+                                    voiceoverRate = next / 10.0
+                                    container.setVoiceoverRate(voiceoverRate)
+                                }) { Text("-") }
+                                Text("${voiceoverRate}x", style = MaterialTheme.typography.labelLarge)
+                                TextButton(onClick = {
+                                    val next = (((voiceoverRate * 10).roundToInt()) + 1).coerceIn(5, 20)
+                                    voiceoverRate = next / 10.0
+                                    container.setVoiceoverRate(voiceoverRate)
+                                }) { Text("+") }
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                dismissKeyboard()
+                                container.setGeminiApiKey(geminiKey)
+                                container.setGeminiModel(geminiModel)
+                                container.setOpenSubtitlesApiKey(openSubKey)
+                                container.setSubdlApiKey(subdlKey)
+                            },
+                            shape = ShapeTokens.Button,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(strings.save)
+                        }
                     }
                 }
             }

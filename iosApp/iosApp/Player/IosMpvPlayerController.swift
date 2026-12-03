@@ -463,6 +463,14 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         nowPlaying?.updateMetadata(title: title, subtitle: subtitle, artworkUrl: artworkUrl)
     }
 
+    func addExternalSubtitle(pathOrUrl: String, title: String) {
+        commandQueue.async { [weak self] in
+            guard let self, let handle = self.mpv, !self.isDestroyed else { return }
+            self.sendCommand(handle, ["sub-add", pathOrUrl, "select", title])
+            self.refreshTracks()
+        }
+    }
+
     private func applyPersistedOptions(_ handle: OpaquePointer) {
         applyAspect(handle, mode: aspectMode)
         var vol = volumePercent

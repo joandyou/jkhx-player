@@ -25,7 +25,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -60,6 +62,7 @@ import com.jkhx.player.shared.logging.JkhxLogger
 import com.jkhx.player.shared.platform.PlatformOrientation
 import com.jkhx.player.shared.platform.ScreenOrientationLock
 import com.jkhx.player.shared.settings.SettingsStore
+import com.jkhx.player.shared.tts.PlatformTts
 import com.jkhx.player.shared.ui.components.EmptyStateCard
 import com.jkhx.player.shared.ui.components.JkhxAsyncImage
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
@@ -96,9 +99,14 @@ fun ReaderScreen(
     val dimens = SharedAppTheme.dimens
     val scope = rememberCoroutineScope()
 
+    var isTtsReading by remember { mutableStateOf(false) }
+
     DisposableEffect(Unit) {
         PlatformOrientation.setLock(ScreenOrientationLock.PORTRAIT)
+        PlatformTts.setSpeakingCallback { speaking -> isTtsReading = speaking }
         onDispose {
+            PlatformTts.setSpeakingCallback(null)
+            PlatformTts.stop()
             PlatformOrientation.setLock(ScreenOrientationLock.UNLOCKED)
         }
     }
@@ -165,6 +173,7 @@ fun ReaderScreen(
     }
 
     LaunchedEffect(currentEpisode.id) {
+        PlatformTts.stop()
         val pre = if (currentEpisode.id == initialEpisode.id) initialStream else null
         loadChapter(currentEpisode, pre)
     }
@@ -392,6 +401,25 @@ fun ReaderScreen(
                             text = "${currentIndex + 1}/${chapters.size.coerceAtLeast(1)}",
                             style = MaterialTheme.typography.labelLarge
                         )
+                        if (!isComic && !activeStream?.content.isNullOrBlank()) {
+                            IconButton(
+                                onClick = {
+                                    if (isTtsReading) {
+                                        PlatformTts.stop()
+                                    } else {
+                                        val clean = formatNovelContent(activeStream?.content.orEmpty())
+                                        val lang = if (container.language.value.code == "vi") "vi-VN" else "en-US"
+                                        PlatformTts.speak(clean, lang, container.getVoiceoverRate())
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (isTtsReading) Icons.Default.Stop else Icons.Default.RecordVoiceOver,
+                                    contentDescription = if (isTtsReading) strings.readerStopTts else strings.readerListenTts,
+                                    tint = if (isTtsReading) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                         Button(
                             onClick = { if (currentIndex < chapters.lastIndex) currentIndex++ },
                             enabled = currentIndex < chapters.lastIndex,

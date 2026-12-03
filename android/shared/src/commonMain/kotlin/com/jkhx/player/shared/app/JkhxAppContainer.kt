@@ -7,6 +7,7 @@ import com.jkhx.player.shared.diagnostics.getPlatformDatabase
 import com.jkhx.player.shared.logging.JkhxLogger
 import com.jkhx.player.shared.logging.LogPlatform
 import com.jkhx.player.shared.settings.SettingsStore
+import com.jkhx.player.shared.subtitle.SharedSubtitleService
 import com.jkhx.player.shared.ui.components.initJkhxImageLoader
 import com.jkhx.player.shared.ui.i18n.AppLanguage
 import com.jkhx.player.shared.ui.theme.SharedThemeMode
@@ -21,6 +22,11 @@ private const val KEY_THEME_MODE = "jkhx_shared_theme_mode"
 private const val KEY_LANGUAGE = "jkhx_shared_language"
 private const val KEY_SHOW_ADULT = "jkhx_shared_show_adult"
 private const val KEY_ACTIVE_PROVIDER = "jkhx_shared_active_provider"
+private const val KEY_GEMINI_API_KEY = "jkhx_ai_gemini_key"
+private const val KEY_GEMINI_MODEL = "jkhx_ai_gemini_model"
+private const val KEY_OPENSUBTITLES_KEY = "jkhx_ai_opensubtitles_key"
+private const val KEY_SUBDL_KEY = "jkhx_ai_subdl_key"
+private const val KEY_VOICEOVER_RATE_X10 = "jkhx_ai_voiceover_rate_x10"
 
 class JkhxAppContainer private constructor() {
 
@@ -36,6 +42,11 @@ class JkhxAppContainer private constructor() {
         repositoryDao = database?.repositoryDao(),
         stremioAddonDao = database?.stremioAddonDao(),
         httpClient = imageHttpClient
+    )
+
+    val subtitleService: SharedSubtitleService = SharedSubtitleService(
+        httpClient = imageHttpClient,
+        pluginManager = pluginManager
     )
 
     private val initMutex = Mutex()
@@ -100,6 +111,21 @@ class JkhxAppContainer private constructor() {
         _selectedProviderId.value = providerId
         SettingsStore.putString(KEY_ACTIVE_PROVIDER, providerId.orEmpty())
     }
+
+    fun getGeminiApiKey(): String = SettingsStore.getString(KEY_GEMINI_API_KEY, "")
+    fun setGeminiApiKey(key: String) = SettingsStore.putString(KEY_GEMINI_API_KEY, key.trim())
+
+    fun getGeminiModel(): String = SettingsStore.getString(KEY_GEMINI_MODEL, "gemini-2.0-flash").ifBlank { "gemini-2.0-flash" }
+    fun setGeminiModel(model: String) = SettingsStore.putString(KEY_GEMINI_MODEL, model.trim().ifBlank { "gemini-2.0-flash" })
+
+    fun getOpenSubtitlesApiKey(): String = SettingsStore.getString(KEY_OPENSUBTITLES_KEY, "")
+    fun setOpenSubtitlesApiKey(key: String) = SettingsStore.putString(KEY_OPENSUBTITLES_KEY, key.trim())
+
+    fun getSubdlApiKey(): String = SettingsStore.getString(KEY_SUBDL_KEY, "")
+    fun setSubdlApiKey(key: String) = SettingsStore.putString(KEY_SUBDL_KEY, key.trim())
+
+    fun getVoiceoverRate(): Double = (SettingsStore.getInt(KEY_VOICEOVER_RATE_X10, 11).coerceIn(5, 20)) / 10.0
+    fun setVoiceoverRate(rate: Double) = SettingsStore.putInt(KEY_VOICEOVER_RATE_X10, ((rate * 10.0).toInt()).coerceIn(5, 20))
 
     companion object {
         val shared: JkhxAppContainer by lazy { JkhxAppContainer() }

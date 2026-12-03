@@ -36,6 +36,7 @@ actual fun PlatformPlayerSurface(
             override fun setVolume(percent: Double) {}
             override fun setScreenBrightness(value: Double) {}
             override fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?) {}
+            override fun addExternalSubtitle(pathOrUrl: String, title: String) {}
             override fun release() {}
         })
         onStateChanged(PlayerPlaybackState(isBuffering = false))

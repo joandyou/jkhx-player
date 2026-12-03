@@ -154,6 +154,7 @@ final class IosWebViewPlayerSession: NSObject, IosPlayerSessionHandle, WKNavigat
     }
 
     func updateNowPlaying(title: String, subtitle: String, artworkUrl: String?) {}
+    func addExternalSubtitle(pathOrUrl: String, title: String) {}
 
     func destroy() {
         if isDestroyed { return }

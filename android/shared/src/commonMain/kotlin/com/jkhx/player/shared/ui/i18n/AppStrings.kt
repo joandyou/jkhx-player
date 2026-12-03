@@ -173,7 +173,24 @@ data class AppStrings(
     val playerBrightness: String,
     val playerVolume: String,
     val playerPrevEpisode: String,
-    val playerNextEpisode: String
+    val playerNextEpisode: String,
+    val playerSearchSubtitles: String,
+    val playerTranslateGemini: String,
+    val playerTranslatingProgress: String,
+    val playerVoiceoverOn: String,
+    val playerVoiceoverOff: String,
+    val playerNoSubtitlesFound: String,
+    val readerListenTts: String,
+    val readerStopTts: String,
+
+    // AI Services Settings
+    val aiServicesSection: String,
+    val geminiApiKeyLabel: String,
+    val geminiModelLabel: String,
+    val testConnection: String,
+    val openSubtitlesKeyLabel: String,
+    val subdlKeyLabel: String,
+    val voiceoverRateLabel: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -324,7 +341,23 @@ val VietnameseStrings = AppStrings(
     playerBrightness = "Độ sáng",
     playerVolume = "Âm lượng",
     playerPrevEpisode = "Tập trước",
-    playerNextEpisode = "Tập tiếp"
+    playerNextEpisode = "Tập tiếp",
+    playerSearchSubtitles = "Tìm phụ đề online",
+    playerTranslateGemini = "Dịch Tiếng Việt (Gemini AI)",
+    playerTranslatingProgress = "Đang dịch",
+    playerVoiceoverOn = "Thuyết minh: Bật",
+    playerVoiceoverOff = "Thuyết minh: Tắt",
+    playerNoSubtitlesFound = "Không tìm thấy phụ đề online.",
+    readerListenTts = "Nghe đọc",
+    readerStopTts = "Dừng đọc",
+
+    aiServicesSection = "Dịch vụ AI & Phụ đề",
+    geminiApiKeyLabel = "Gemini API Key",
+    geminiModelLabel = "Model Gemini",
+    testConnection = "Test kết nối",
+    openSubtitlesKeyLabel = "OpenSubtitles API Key",
+    subdlKeyLabel = "Subdl API Key",
+    voiceoverRateLabel = "Tốc độ đọc AI Voiceover"
 )
 
 val EnglishStrings = AppStrings(
@@ -475,7 +508,23 @@ val EnglishStrings = AppStrings(
     playerBrightness = "Brightness",
     playerVolume = "Volume",
     playerPrevEpisode = "Prev Ep",
-    playerNextEpisode = "Next Ep"
+    playerNextEpisode = "Next Ep",
+    playerSearchSubtitles = "Search Online Subtitles",
+    playerTranslateGemini = "Translate (Gemini AI)",
+    playerTranslatingProgress = "Translating",
+    playerVoiceoverOn = "Voiceover: ON",
+    playerVoiceoverOff = "Voiceover: OFF",
+    playerNoSubtitlesFound = "No online subtitles found.",
+    readerListenTts = "Listen",
+    readerStopTts = "Stop",
+
+    aiServicesSection = "AI Services & Subtitles",
+    geminiApiKeyLabel = "Gemini API Key",
+    geminiModelLabel = "Gemini Model",
+    testConnection = "Test Connection",
+    openSubtitlesKeyLabel = "OpenSubtitles API Key",
+    subdlKeyLabel = "Subdl API Key",
+    voiceoverRateLabel = "AI Voiceover Speed"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

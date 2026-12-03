@@ -115,6 +115,7 @@ interface IosPlayerSessionHandle {
     fun setVolume(percent: Double)
     fun setScreenBrightness(value: Double)
     fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?)
+    fun addExternalSubtitle(pathOrUrl: String, title: String)
     fun destroy()
 }
 
@@ -141,4 +142,22 @@ fun registerIosPlayerAndProxyDrivers(
 ) {
     IosPlayerBridgeHolder.playerDriver = playerDriver
     IosPlayerBridgeHolder.proxyDriver = proxyDriver
+}
+
+interface IosTtsSpeakingListener {
+    fun onSpeakingChanged(isSpeaking: Boolean)
+}
+
+interface IosTtsSwiftDriver {
+    fun speak(text: String, language: String, rate: Double)
+    fun stop()
+    fun setSpeakingListener(listener: IosTtsSpeakingListener?)
+}
+
+internal object IosTtsBridgeHolder {
+    var driver: IosTtsSwiftDriver? = null
+}
+
+fun registerIosTtsDriver(driver: IosTtsSwiftDriver) {
+    IosTtsBridgeHolder.driver = driver
 }
