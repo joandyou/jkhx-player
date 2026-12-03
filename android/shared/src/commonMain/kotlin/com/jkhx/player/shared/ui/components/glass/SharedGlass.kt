@@ -107,7 +107,7 @@ fun <T> FloatingGlassBottomBar(
                 .fillMaxWidth()
                 .jkhxGlassSurface(
                     shape = pillShape,
-                    tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                    tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
                     elevation = 16.dp
                 )
                 .padding(horizontal = 6.dp, vertical = 6.dp),

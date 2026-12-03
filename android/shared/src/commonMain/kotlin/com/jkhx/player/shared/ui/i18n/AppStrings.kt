@@ -237,7 +237,26 @@ data class AppStrings(
     val playerTtsSection: String,
     val playerTtsLanguage: String,
     val playerTtsDucking: String,
-    val playerTtsRate: String
+    val playerTtsRate: String,
+
+    // TMDB, TTS Gateway & Provider Selector
+    val tmdbApiKeyLabel: String,
+    val ttsGatewaySection: String,
+    val ttsGatewayDesc: String,
+    val ttsGatewayEndpointLabel: String,
+    val ttsGatewayKeyLabel: String,
+    val ttsGatewayTestBtn: String,
+    val ttsGatewayTestOk: String,
+    val ttsGatewayTestFail: String,
+    val playerTtsVoice: String,
+    val providerSelectorTitle: String,
+    val providerSelectorSearchHint: String,
+    val providerTabMovies: String,
+    val providerTabComics: String,
+    val providerTabNovels: String,
+    val providerTabLive: String,
+    val providerTabStremio: String,
+    val providerManageBtn: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -448,7 +467,25 @@ val VietnameseStrings = AppStrings(
     playerTtsSection = "Thuyết minh AI (TTS)",
     playerTtsLanguage = "Ngôn ngữ đọc",
     playerTtsDucking = "Âm lượng phim nền",
-    playerTtsRate = "Tốc độ đọc"
+    playerTtsRate = "Tốc độ đọc",
+
+    tmdbApiKeyLabel = "TMDB API Key (Metadata phim)",
+    ttsGatewaySection = "Máy chủ Thuyết minh AI (TTS Gateway)",
+    ttsGatewayDesc = "Kết nối máy chủ OpenAI-compatible TTS Gateway (openai-edge-tts, OneAPI...) qua endpoint /v1/audio/speech để dùng giọng Neural tự nhiên như Android.",
+    ttsGatewayEndpointLabel = "Endpoint TTS Gateway (vd: https://tts.example.com)",
+    ttsGatewayKeyLabel = "API Key / Bearer Token (tuỳ chọn)",
+    ttsGatewayTestBtn = "Kiểm tra & Nghe thử",
+    ttsGatewayTestOk = "Kết nối TTS thành công",
+    ttsGatewayTestFail = "Không nhận được âm thanh từ TTS Gateway",
+    playerTtsVoice = "Giọng đọc Neural",
+    providerSelectorTitle = "Chọn nguồn nội dung",
+    providerSelectorSearchHint = "Tìm nhanh tên nguồn...",
+    providerTabMovies = "Phim",
+    providerTabComics = "Truyện tranh",
+    providerTabNovels = "Truyện chữ",
+    providerTabLive = "Trực tiếp",
+    providerTabStremio = "Stremio",
+    providerManageBtn = "Quản lý nguồn"
 )
 
 val EnglishStrings = AppStrings(
@@ -659,7 +696,25 @@ val EnglishStrings = AppStrings(
     playerTtsSection = "AI Voiceover (TTS)",
     playerTtsLanguage = "Voice Language",
     playerTtsDucking = "Background Volume",
-    playerTtsRate = "Speech Rate"
+    playerTtsRate = "Speech Rate",
+
+    tmdbApiKeyLabel = "TMDB API Key (Movie Metadata)",
+    ttsGatewaySection = "AI Voiceover Server (TTS Gateway)",
+    ttsGatewayDesc = "Connect an OpenAI-compatible TTS Gateway (openai-edge-tts, OneAPI...) via /v1/audio/speech for natural Neural voices.",
+    ttsGatewayEndpointLabel = "TTS Gateway Endpoint (e.g. https://tts.example.com)",
+    ttsGatewayKeyLabel = "API Key / Bearer Token (optional)",
+    ttsGatewayTestBtn = "Test & Preview",
+    ttsGatewayTestOk = "TTS Gateway connected",
+    ttsGatewayTestFail = "No audio received from TTS Gateway",
+    playerTtsVoice = "Neural Voice",
+    providerSelectorTitle = "Select Content Source",
+    providerSelectorSearchHint = "Filter sources...",
+    providerTabMovies = "Movies",
+    providerTabComics = "Comics",
+    providerTabNovels = "Novels",
+    providerTabLive = "Live",
+    providerTabStremio = "Stremio",
+    providerManageBtn = "Manage Sources"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

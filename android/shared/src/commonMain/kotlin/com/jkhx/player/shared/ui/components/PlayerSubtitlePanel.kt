@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import com.jkhx.player.shared.player.PlayerTrack
 import com.jkhx.player.shared.player.SharedSubtitleStyle
 import com.jkhx.player.shared.subtitle.RemoteSubtitleItem
+import com.jkhx.player.shared.tts.SharedTtsVoices
 import com.jkhx.player.shared.ui.components.glass.jkhxPlayerGlass
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
@@ -115,8 +116,8 @@ fun PlayerSubtitlePanel(
     onResetStyle: () -> Unit,
     voiceoverEnabled: Boolean,
     onVoiceoverToggle: (Boolean) -> Unit,
-    voiceoverLanguage: String,
-    onVoiceoverLanguageChange: (String) -> Unit,
+    voiceoverVoiceId: String,
+    onVoiceoverVoiceChange: (String) -> Unit,
     voiceoverDuckingPercent: Int,
     onVoiceoverDuckingChange: (Int) -> Unit,
     voiceoverRate: Double,
@@ -260,8 +261,8 @@ fun PlayerSubtitlePanel(
                                 onResetStyle = onResetStyle,
                                 voiceoverEnabled = voiceoverEnabled,
                                 onVoiceoverToggle = onVoiceoverToggle,
-                                voiceoverLanguage = voiceoverLanguage,
-                                onVoiceoverLanguageChange = onVoiceoverLanguageChange,
+                                voiceoverVoiceId = voiceoverVoiceId,
+                                onVoiceoverVoiceChange = onVoiceoverVoiceChange,
                                 voiceoverDuckingPercent = voiceoverDuckingPercent,
                                 onVoiceoverDuckingChange = onVoiceoverDuckingChange,
                                 voiceoverRate = voiceoverRate,
@@ -382,8 +383,8 @@ fun PlayerSubtitlePanel(
                                     onResetStyle = onResetStyle,
                                     voiceoverEnabled = voiceoverEnabled,
                                     onVoiceoverToggle = onVoiceoverToggle,
-                                    voiceoverLanguage = voiceoverLanguage,
-                                    onVoiceoverLanguageChange = onVoiceoverLanguageChange,
+                                    voiceoverVoiceId = voiceoverVoiceId,
+                                    onVoiceoverVoiceChange = onVoiceoverVoiceChange,
                                     voiceoverDuckingPercent = voiceoverDuckingPercent,
                                     onVoiceoverDuckingChange = onVoiceoverDuckingChange,
                                     voiceoverRate = voiceoverRate,
@@ -665,8 +666,8 @@ private fun StyleAndTtsColumn(
     onResetStyle: () -> Unit,
     voiceoverEnabled: Boolean,
     onVoiceoverToggle: (Boolean) -> Unit,
-    voiceoverLanguage: String,
-    onVoiceoverLanguageChange: (String) -> Unit,
+    voiceoverVoiceId: String,
+    onVoiceoverVoiceChange: (String) -> Unit,
     voiceoverDuckingPercent: Int,
     onVoiceoverDuckingChange: (Int) -> Unit,
     voiceoverRate: Double,
@@ -725,16 +726,29 @@ private fun StyleAndTtsColumn(
 
             if (voiceoverEnabled) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(strings.playerTtsLanguage, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                Text(strings.playerTtsVoice, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("vi-VN" to "Tiếng Việt", "en-US" to "English").forEach { (code, label) ->
+                    SharedTtsVoices.take(3).forEach { voice ->
                         ChoiceChipButton(
-                            label = label,
-                            selected = voiceoverLanguage == code,
-                            onClick = { onVoiceoverLanguageChange(code) },
+                            label = voice.name,
+                            selected = voiceoverVoiceId == voice.id,
+                            onClick = { onVoiceoverVoiceChange(voice.id) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SharedTtsVoices.drop(3).forEach { voice ->
+                        ChoiceChipButton(
+                            label = voice.name,
+                            selected = voiceoverVoiceId == voice.id,
+                            onClick = { onVoiceoverVoiceChange(voice.id) },
                             modifier = Modifier.weight(1f)
                         )
                     }

@@ -8,6 +8,7 @@ import JkhxShared
 final class MpvMetalContainerView: UIView {
     let metalLayer = CAMetalLayer()
     private var lastDrawableSize: CGSize = .zero
+    private var pendingLayoutWorkItems: [DispatchWorkItem] = []
     var onDrawableSizeChanged: (() -> Void)?
 
     override init(frame: CGRect) {
@@ -20,7 +21,7 @@ final class MpvMetalContainerView: UIView {
         metalLayer.pixelFormat = .bgra8Unorm
         metalLayer.anchorPoint = .zero
         metalLayer.position = .zero
-        metalLayer.contentsGravity = .resizeAspect
+        metalLayer.contentsGravity = .resize
         layer.addSublayer(metalLayer)
     }
 
@@ -31,16 +32,38 @@ final class MpvMetalContainerView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         syncMetalLayer()
+        scheduleDeferredSync()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        syncMetalLayer()
+        let changed = syncMetalLayer()
+        if changed {
+            scheduleDeferredSync()
+        }
     }
 
-    private func syncMetalLayer() {
-        guard bounds.width > 1, bounds.height > 1 else { return }
-        let scale = window?.screen.nativeScale ?? UIScreen.main.nativeScale
+    func cancelPendingLayout() {
+        pendingLayoutWorkItems.forEach { $0.cancel() }
+        pendingLayoutWorkItems.removeAll()
+    }
+
+    private func scheduleDeferredSync() {
+        cancelPendingLayout()
+        for delay in [0.05, 0.15, 0.35] {
+            let item = DispatchWorkItem { [weak self] in
+                _ = self?.syncMetalLayer()
+            }
+            pendingLayoutWorkItems.append(item)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+        }
+    }
+
+    @discardableResult
+    private func syncMetalLayer() -> Bool {
+        guard bounds.width > 1, bounds.height > 1 else { return false }
+        let screen = window?.screen ?? UIScreen.main
+        let scale = max(screen.scale, screen.nativeScale)
         let newDrawableSize = CGSize(
             width: (bounds.width * scale).rounded(.toNearestOrAwayFromZero),
             height: (bounds.height * scale).rounded(.toNearestOrAwayFromZero)
@@ -49,8 +72,9 @@ final class MpvMetalContainerView: UIView {
         CATransaction.setDisableActions(true)
         metalLayer.contentsScale = scale
         metalLayer.position = .zero
+        metalLayer.frame = bounds
         metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
-        let changed = newDrawableSize != lastDrawableSize
+        let changed = newDrawableSize != lastDrawableSize || metalLayer.drawableSize != newDrawableSize
         if changed {
             metalLayer.drawableSize = newDrawableSize
             lastDrawableSize = newDrawableSize
@@ -59,6 +83,7 @@ final class MpvMetalContainerView: UIView {
         if changed {
             onDrawableSizeChanged?()
         }
+        return changed
     }
 }
 
@@ -108,6 +133,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
             self?.commandQueue.async { [weak self] in
                 guard let self, let handle = self.mpv, !self.isDestroyed else { return }
                 self.sendCommand(handle, ["osd-overlay", "1", "ass-events", ""])
+                self.applyAspect(handle, mode: self.aspectMode)
             }
         }
     }
@@ -147,6 +173,9 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         mpv_set_option_string(handle, "vo", "gpu-next")
         mpv_set_option_string(handle, "gpu-api", "vulkan")
         mpv_set_option_string(handle, "gpu-context", "moltenvk")
+        mpv_set_option_string(handle, "vulkan-swap-mode", "fifo")
+        mpv_set_option_string(handle, "vulkan-queue-count", "1")
+        mpv_set_option_string(handle, "video-rotate", "no")
         mpv_set_option_string(handle, "hwdec", "videotoolbox")
         mpv_set_option_string(handle, "hwdec-software-fallback", "300")
         mpv_set_option_string(handle, "ao", "audiounit")
@@ -575,6 +604,9 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
 
         nowPlaying?.invalidate()
         nowPlaying = nil
+        DispatchQueue.main.async { [weak self] in
+            self?.view.cancelPendingLayout()
+        }
 
         if let handle {
             commandQueue.async { [weak self] in

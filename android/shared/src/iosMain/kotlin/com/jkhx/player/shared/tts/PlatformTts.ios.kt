@@ -8,6 +8,10 @@ actual object PlatformTts {
         IosTtsBridgeHolder.driver?.speak(text, language, rate)
     }
 
+    actual fun playAudioBytes(bytes: ByteArray) {
+        IosTtsBridgeHolder.driver?.playAudioBytes(bytes)
+    }
+
     actual fun stop() {
         IosTtsBridgeHolder.driver?.stop()
     }

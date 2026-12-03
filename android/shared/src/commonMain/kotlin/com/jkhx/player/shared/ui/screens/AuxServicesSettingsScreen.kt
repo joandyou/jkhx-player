@@ -46,13 +46,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jkhx.player.shared.app.JkhxAppContainer
+import com.jkhx.player.shared.tts.PlatformTts
 import com.jkhx.player.shared.ui.components.glass.jkhxGlassSurface
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
 import com.jkhx.player.shared.ui.theme.SuccessGreen
+import com.jkhx.player.core.network.currentTimeMillis
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @Composable
 fun AuxServicesSettingsScreen(
@@ -78,9 +79,14 @@ fun AuxServicesSettingsScreen(
     var geminiModel by remember { mutableStateOf(container.getGeminiModel()) }
     var openSubKey by remember { mutableStateOf(container.getOpenSubtitlesApiKey()) }
     var subdlKey by remember { mutableStateOf(container.getSubdlApiKey()) }
-    var voiceoverRate by remember { mutableStateOf(container.getVoiceoverRate()) }
+    var tmdbKey by remember { mutableStateOf(container.getTmdbApiKey()) }
     var testingGemini by remember { mutableStateOf(false) }
     var geminiTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    var ttsEndpoint by remember { mutableStateOf(container.getTtsGatewayEndpoint()) }
+    var ttsKey by remember { mutableStateOf(container.getTtsGatewayApiKey()) }
+    var testingTts by remember { mutableStateOf(false) }
+    var ttsTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     fun dismissKeyboard() {
         focusManager.clearFocus()
@@ -397,26 +403,21 @@ fun AuxServicesSettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(strings.voiceoverRateLabel, style = MaterialTheme.typography.bodyMedium)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = {
-                                    val next = (((voiceoverRate * 10).roundToInt()) - 1).coerceIn(5, 20)
-                                    voiceoverRate = next / 10.0
-                                    container.setVoiceoverRate(voiceoverRate)
-                                }) { Text("-") }
-                                Text("${voiceoverRate}x", style = MaterialTheme.typography.labelLarge)
-                                TextButton(onClick = {
-                                    val next = (((voiceoverRate * 10).roundToInt()) + 1).coerceIn(5, 20)
-                                    voiceoverRate = next / 10.0
-                                    container.setVoiceoverRate(voiceoverRate)
-                                }) { Text("+") }
-                            }
-                        }
+                        OutlinedTextField(
+                            value = tmdbKey,
+                            onValueChange = { tmdbKey = it },
+                            label = { Text(strings.tmdbApiKeyLabel) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                autoCorrectEnabled = false,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(onDone = {
+                                container.setTmdbApiKey(tmdbKey)
+                                dismissKeyboard()
+                            }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         Button(
                             onClick = {
@@ -425,6 +426,128 @@ fun AuxServicesSettingsScreen(
                                 container.setGeminiModel(geminiModel)
                                 container.setOpenSubtitlesApiKey(openSubKey)
                                 container.setSubdlApiKey(subdlKey)
+                                container.setTmdbApiKey(tmdbKey)
+                            },
+                            shape = ShapeTokens.Button,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(strings.save)
+                        }
+                    }
+                }
+            }
+
+            // Card 3: TTS Gateway Server
+            item {
+                Text(
+                    text = strings.ttsGatewaySection,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(dimens.space8))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .jkhxGlassSurface(shape = ShapeTokens.Card)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(dimens.space16),
+                        verticalArrangement = Arrangement.spacedBy(dimens.space10)
+                    ) {
+                        Text(
+                            text = strings.ttsGatewayDesc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = ttsEndpoint,
+                            onValueChange = { ttsEndpoint = it },
+                            label = { Text(strings.ttsGatewayEndpointLabel) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                autoCorrectEnabled = false,
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(onDone = {
+                                container.setTtsGatewayEndpoint(ttsEndpoint)
+                                dismissKeyboard()
+                            }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = ttsKey,
+                            onValueChange = { ttsKey = it },
+                            label = { Text(strings.ttsGatewayKeyLabel) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                autoCorrectEnabled = false,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(onDone = {
+                                container.setTtsGatewayApiKey(ttsKey)
+                                dismissKeyboard()
+                            }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(dimens.space8),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    dismissKeyboard()
+                                    container.setTtsGatewayEndpoint(ttsEndpoint)
+                                    container.setTtsGatewayApiKey(ttsKey)
+                                    scope.launch {
+                                        testingTts = true
+                                        ttsTestResult = null
+                                        val start = currentTimeMillis()
+                                        val bytes = container.ttsGatewayClient.synthesize(
+                                            endpoint = ttsEndpoint,
+                                            apiKey = ttsKey,
+                                            text = "Xin chào, đây là giọng đọc thử nghiệm.",
+                                            voiceId = container.getTtsVoiceId(),
+                                            speechRate = 1.0
+                                        )
+                                        val elapsed = currentTimeMillis() - start
+                                        if (bytes != null && bytes.isNotEmpty()) {
+                                            ttsTestResult = true to "${strings.ttsGatewayTestOk} (${bytes.size} bytes, ${elapsed}ms)"
+                                            PlatformTts.playAudioBytes(bytes)
+                                        } else {
+                                            ttsTestResult = false to "${strings.ttsGatewayTestFail} (${elapsed}ms)"
+                                        }
+                                        testingTts = false
+                                    }
+                                },
+                                enabled = !testingTts,
+                                shape = ShapeTokens.Button
+                            ) {
+                                if (testingTts) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Text(strings.ttsGatewayTestBtn)
+                                }
+                            }
+                            ttsTestResult?.let { (ok, msg) ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (ok) SuccessGreen else MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                dismissKeyboard()
+                                container.setTtsGatewayEndpoint(ttsEndpoint)
+                                container.setTtsGatewayApiKey(ttsKey)
                             },
                             shape = ShapeTokens.Button,
                             modifier = Modifier.fillMaxWidth()

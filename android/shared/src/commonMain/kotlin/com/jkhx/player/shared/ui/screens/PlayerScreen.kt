@@ -150,7 +150,7 @@ fun PlayerScreen(
     // AI Subtitles & Voiceover state
     var activeCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
     var voiceoverEnabled by remember { mutableStateOf(false) }
-    var voiceoverLanguage by remember { mutableStateOf(container.getVoiceoverLanguage()) }
+    var voiceoverVoiceId by remember { mutableStateOf(container.getTtsVoiceId()) }
     var voiceoverDuckingPercent by remember { mutableStateOf(container.getVoiceoverDuckingPercent()) }
     var voiceoverRate by remember { mutableStateOf(container.getVoiceoverRate()) }
     var lastSpokenCueIndex by remember { mutableStateOf(-1) }
@@ -244,11 +244,32 @@ fun PlayerScreen(
         val cue = activeCues.firstOrNull { pos in it.startMs..it.endMs }
         if (cue != null && cue.index != lastSpokenCueIndex) {
             lastSpokenCueIndex = cue.index
-            PlatformTts.speak(
-                text = cue.text.replace('\n', ' '),
-                language = voiceoverLanguage,
-                rate = voiceoverRate
-            )
+            val spokenText = cue.text.replace('\n', ' ')
+            val gatewayEndpoint = container.getTtsGatewayEndpoint()
+            if (gatewayEndpoint.isNotBlank()) {
+                val bytes = container.ttsGatewayClient.synthesize(
+                    endpoint = gatewayEndpoint,
+                    apiKey = container.getTtsGatewayApiKey(),
+                    text = spokenText,
+                    voiceId = voiceoverVoiceId,
+                    speechRate = voiceoverRate
+                )
+                if (bytes != null && bytes.isNotEmpty()) {
+                    PlatformTts.playAudioBytes(bytes)
+                } else {
+                    PlatformTts.speak(
+                        text = spokenText,
+                        language = container.getVoiceoverLanguage(),
+                        rate = voiceoverRate
+                    )
+                }
+            } else {
+                PlatformTts.speak(
+                    text = spokenText,
+                    language = container.getVoiceoverLanguage(),
+                    rate = voiceoverRate
+                )
+            }
         }
     }
 
@@ -944,10 +965,10 @@ fun PlayerScreen(
                 lastSpokenCueIndex = -1
             }
         },
-        voiceoverLanguage = voiceoverLanguage,
-        onVoiceoverLanguageChange = { lang ->
-            voiceoverLanguage = lang
-            container.setVoiceoverLanguage(lang)
+        voiceoverVoiceId = voiceoverVoiceId,
+        onVoiceoverVoiceChange = { id ->
+            voiceoverVoiceId = id
+            container.setTtsVoiceId(id)
         },
         voiceoverDuckingPercent = voiceoverDuckingPercent,
         onVoiceoverDuckingChange = { pct ->

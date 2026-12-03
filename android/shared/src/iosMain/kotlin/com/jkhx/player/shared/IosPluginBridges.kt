@@ -158,6 +158,7 @@ interface IosTtsSpeakingListener {
 
 interface IosTtsSwiftDriver {
     fun speak(text: String, language: String, rate: Double)
+    fun playAudioBytes(bytes: ByteArray)
     fun stop()
     fun setSpeakingListener(listener: IosTtsSpeakingListener?)
 }

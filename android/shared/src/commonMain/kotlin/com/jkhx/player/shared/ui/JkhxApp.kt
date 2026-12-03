@@ -1,5 +1,6 @@
 package com.jkhx.player.shared.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.jkhx.player.core.model.EpisodeData
@@ -254,44 +256,17 @@ fun JkhxApp(
                         )
                     }
                 } else {
-                    Scaffold(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        bottomBar = {
-                            val navItems: List<Triple<JkhxTab, String, ImageVector>> = listOf(
-                                Triple(JkhxTab.HOME, strings.navHome, Icons.Default.Home),
-                                Triple(JkhxTab.SEARCH, strings.navSearch, Icons.Default.Search),
-                                Triple(JkhxTab.LIBRARY, strings.navLibrary, Icons.Default.Bookmarks),
-                                Triple(JkhxTab.PLUGINS, strings.navPlugins, Icons.Default.Extension),
-                                Triple(JkhxTab.SETTINGS, strings.navSettings, Icons.Default.Settings)
-                            )
-                            if (glassUiEnabled) {
-                                FloatingGlassBottomBar(
-                                    items = navItems,
-                                    selected = currentTab,
-                                    onSelect = { currentTab = it }
-                                )
-                            } else {
-                                NavigationBar(
-                                    modifier = Modifier.navigationBarsPadding(),
-                                    containerColor = MaterialTheme.colorScheme.surface
-                                ) {
-                                    navItems.forEach { (tab, label, icon) ->
-                                        NavigationBarItem(
-                                            selected = currentTab == tab,
-                                            onClick = { currentTab = tab },
-                                            icon = { Icon(icon, contentDescription = label) },
-                                            label = { Text(label, maxLines = 1) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(bottom = innerPadding.calculateBottomPadding())
-                        ) {
+                    val navItems: List<Triple<JkhxTab, String, ImageVector>> = listOf(
+                        Triple(JkhxTab.HOME, strings.navHome, Icons.Default.Home),
+                        Triple(JkhxTab.SEARCH, strings.navSearch, Icons.Default.Search),
+                        Triple(JkhxTab.LIBRARY, strings.navLibrary, Icons.Default.Bookmarks),
+                        Triple(JkhxTab.PLUGINS, strings.navPlugins, Icons.Default.Extension),
+                        Triple(JkhxTab.SETTINGS, strings.navSettings, Icons.Default.Settings)
+                    )
+
+                    @Composable
+                    fun TabContent(modifier: Modifier = Modifier) {
+                        Box(modifier = modifier) {
                             when (currentTab) {
                                 JkhxTab.HOME -> HomeScreen(
                                     container = container,
@@ -317,6 +292,47 @@ fun JkhxApp(
                                     onOpenDiagnostics = { pushRoute(AppRoute.Diagnostics) }
                                 )
                             }
+                        }
+                    }
+
+                    if (glassUiEnabled) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                        ) {
+                            TabContent(modifier = Modifier.fillMaxSize())
+                            FloatingGlassBottomBar(
+                                items = navItems,
+                                selected = currentTab,
+                                onSelect = { currentTab = it },
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                            )
+                        }
+                    } else {
+                        Scaffold(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            bottomBar = {
+                                NavigationBar(
+                                    modifier = Modifier.navigationBarsPadding(),
+                                    containerColor = MaterialTheme.colorScheme.surface
+                                ) {
+                                    navItems.forEach { (tab, label, icon) ->
+                                        NavigationBarItem(
+                                            selected = currentTab == tab,
+                                            onClick = { currentTab = tab },
+                                            icon = { Icon(icon, contentDescription = label) },
+                                            label = { Text(label, maxLines = 1) }
+                                        )
+                                    }
+                                }
+                            }
+                        ) { innerPadding ->
+                            TabContent(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = innerPadding.calculateBottomPadding())
+                            )
                         }
                     }
                 }

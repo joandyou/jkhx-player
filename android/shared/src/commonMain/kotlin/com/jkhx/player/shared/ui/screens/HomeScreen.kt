@@ -57,6 +57,7 @@ import com.jkhx.player.shared.ui.components.EmptyStateCard
 import com.jkhx.player.shared.ui.components.JkhxAsyncImage
 import com.jkhx.player.shared.ui.components.PosterCard
 import com.jkhx.player.shared.ui.components.SectionHeader
+import com.jkhx.player.shared.ui.components.SharedProviderSelectorModal
 import com.jkhx.player.shared.ui.components.SkeletonRow
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
@@ -93,7 +94,9 @@ fun HomeScreen(
 
     val availableProviders = remember(pluginsCounter, showAdult) {
         pluginManager.getInstalledRecords().filter { record ->
-            record.isEnabled && (showAdult || (!record.manifest.isAdult && !pluginManager.isAdultProvider(record.manifest.id)))
+            record.isEnabled &&
+                (!record.manifest.isStremioAddon || record.manifest.hasCatalogs) &&
+                (showAdult || (!record.manifest.isAdult && !pluginManager.isAdultProvider(record.manifest.id)))
         }
     }
 
@@ -208,7 +211,7 @@ fun HomeScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = dimens.space24),
+            contentPadding = PaddingValues(bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(dimens.space16)
         ) {
             if (availableProviders.isEmpty()) {
@@ -311,41 +314,14 @@ fun HomeScreen(
         }
     }
 
-    if (showSourceSelector) {
-        AlertDialog(
-            onDismissRequest = { showSourceSelector = false },
-            title = { Text(strings.selectSource) },
-            text = {
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    item {
-                        SourceOptionRow(
-                            label = strings.allSources,
-                            selected = selectedProviderId == null,
-                            onClick = {
-                                container.setSelectedProviderId(null)
-                                showSourceSelector = false
-                            }
-                        )
-                    }
-                    items(availableProviders, key = { it.manifest.id }) { record ->
-                        SourceOptionRow(
-                            label = record.manifest.name,
-                            selected = selectedProviderId == record.manifest.id,
-                            onClick = {
-                                container.setSelectedProviderId(record.manifest.id)
-                                showSourceSelector = false
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSourceSelector = false }) {
-                    Text(strings.close)
-                }
-            }
-        )
-    }
+    SharedProviderSelectorModal(
+        visible = showSourceSelector,
+        providers = availableProviders,
+        selectedProviderId = selectedProviderId,
+        onSelectProvider = { container.setSelectedProviderId(it) },
+        onOpenPluginsClick = onOpenPluginsTab,
+        onDismiss = { showSourceSelector = false }
+    )
 }
 
 @Composable
@@ -457,24 +433,5 @@ private fun ContinueWatchingSection(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun SourceOptionRow(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(text = label, style = MaterialTheme.typography.bodyLarge)
     }
 }

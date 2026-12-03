@@ -2,6 +2,7 @@ package com.jkhx.player.shared.app
 
 import com.jkhx.player.core.database.AppDatabase
 import com.jkhx.player.core.network.createPlatformHttpClient
+import com.jkhx.player.core.network.tmdb.TmdbConfig
 import com.jkhx.player.plugin.manager.PluginManager
 import com.jkhx.player.shared.diagnostics.getPlatformDatabase
 import com.jkhx.player.shared.logging.JkhxLogger
@@ -10,6 +11,7 @@ import com.jkhx.player.shared.player.SharedSubtitleStyle
 import com.jkhx.player.shared.settings.SettingsStore
 import com.jkhx.player.shared.subtitle.SharedSubtitleService
 import com.jkhx.player.shared.sync.SharedGoogleDriveSyncService
+import com.jkhx.player.shared.tts.SharedTtsGatewayClient
 import com.jkhx.player.shared.ui.components.initJkhxImageLoader
 import com.jkhx.player.shared.ui.i18n.AppLanguage
 import com.jkhx.player.shared.ui.theme.SharedThemeMode
@@ -49,6 +51,10 @@ private const val KEY_TORRSERVER_URL = "jkhx_torrserver_url"
 private const val KEY_TORRSERVER_USER = "jkhx_torrserver_user"
 private const val KEY_TORRSERVER_PASS = "jkhx_torrserver_pass"
 private const val KEY_STREMIO_SERVER_URL = "jkhx_stremio_server_url"
+private const val KEY_TMDB_API_KEY = "jkhx_tmdb_api_key"
+private const val KEY_TTS_GATEWAY_ENDPOINT = "jkhx_tts_gateway_endpoint"
+private const val KEY_TTS_GATEWAY_API_KEY = "jkhx_tts_gateway_api_key"
+private const val KEY_TTS_VOICE_ID = "jkhx_tts_voice_id"
 
 class JkhxAppContainer private constructor() {
 
@@ -74,6 +80,14 @@ class JkhxAppContainer private constructor() {
     val driveSyncService: SharedGoogleDriveSyncService = SharedGoogleDriveSyncService(
         httpClient = imageHttpClient
     )
+
+    val ttsGatewayClient: SharedTtsGatewayClient = SharedTtsGatewayClient(
+        httpClient = imageHttpClient
+    )
+
+    init {
+        TmdbConfig.apiKey = getTmdbApiKey()
+    }
 
     private val initMutex = Mutex()
     private var initialized = false
@@ -192,6 +206,22 @@ class JkhxAppContainer private constructor() {
 
     fun getVoiceoverDuckingPercent(): Int = SettingsStore.getInt(KEY_VOICEOVER_DUCKING_PCT, 35).coerceIn(10, 80)
     fun setVoiceoverDuckingPercent(percent: Int) = SettingsStore.putInt(KEY_VOICEOVER_DUCKING_PCT, percent.coerceIn(10, 80))
+
+    fun getTmdbApiKey(): String = SettingsStore.getString(KEY_TMDB_API_KEY, "")
+    fun setTmdbApiKey(key: String) {
+        val clean = key.trim()
+        SettingsStore.putString(KEY_TMDB_API_KEY, clean)
+        TmdbConfig.apiKey = clean
+    }
+
+    fun getTtsGatewayEndpoint(): String = SettingsStore.getString(KEY_TTS_GATEWAY_ENDPOINT, "")
+    fun setTtsGatewayEndpoint(url: String) = SettingsStore.putString(KEY_TTS_GATEWAY_ENDPOINT, url.trim())
+
+    fun getTtsGatewayApiKey(): String = SettingsStore.getString(KEY_TTS_GATEWAY_API_KEY, "")
+    fun setTtsGatewayApiKey(key: String) = SettingsStore.putString(KEY_TTS_GATEWAY_API_KEY, key.trim())
+
+    fun getTtsVoiceId(): String = SettingsStore.getString(KEY_TTS_VOICE_ID, "bao_nam").ifBlank { "bao_nam" }
+    fun setTtsVoiceId(voiceId: String) = SettingsStore.putString(KEY_TTS_VOICE_ID, voiceId.trim().ifBlank { "bao_nam" })
 
     fun getSubtitleStyle(): SharedSubtitleStyle = SharedSubtitleStyle(
         scale = (SettingsStore.getInt(KEY_SUB_SCALE_X10, 10).coerceIn(6, 18)) / 10.0,
