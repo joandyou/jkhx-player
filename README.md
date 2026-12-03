@@ -1,9 +1,10 @@
 # JKHX Player 🎬📖
 
 [![Android](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-green.svg)](https://android.com)
+[![iOS](https://img.shields.io/badge/Platform-iOS%2015.0%2B%20(KMP%20%2B%20MPVKit)-blue.svg)](https://developer.apple.com/ios/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.0-purple.svg)](https://kotlinlang.org)
-[![Compose](https://img.shields.io/badge/UI-Jetpack%20Compose%20%7C%20Material%203-blue.svg)](https://developer.android.com/jetpack/compose)
-[![Media3](https://img.shields.io/badge/Playback-AndroidX%20Media3%20(ExoPlayer)-red.svg)](https://developer.android.com/media/media3)
+[![Compose](https://img.shields.io/badge/UI-Compose%20Multiplatform%20%7C%20Material%203-blue.svg)](https://developer.android.com/jetpack/compose)
+[![Playback](https://img.shields.io/badge/Playback-Media3%20ExoPlayer%20%7C%20MPVKit%20MoltenVK-red.svg)](https://mpv.io)
 [![QuickJS-NG](https://img.shields.io/badge/Runtime-QuickJS--NG%20NDK-orange.svg)](https://github.com/quickjs-ng/quickjs)
 [![Stremio](https://img.shields.io/badge/Addon%20Protocol-Stremio%20%2F%20Nuvio%20v3-cyan.svg)](https://stremio.com)
 [![License](https://img.shields.io/badge/License-Apache%202.0-lightgrey.svg)](LICENSE)
@@ -12,7 +13,7 @@
 
 ---
 
-**JKHX Player** là ứng dụng trình phát đa phương tiện mã nguồn mở (Modular Media Player) hiện đại dành cho hệ điều hành Android. Ứng dụng kết hợp sức mạnh phát video hiệu năng cao của **AndroidX Media3 (ExoPlayer)**, giao diện mượt mà của **Jetpack Compose (Material 3)**, hỗ trợ toàn diện giao thức **Stremio / Nuvio Addon v3**, cùng kiến trúc mở rộng bằng tiện ích độc lập (Plugins) chạy trên môi trường sandbox **QuickJS-NG NDK C++**.
+**JKHX Player** là ứng dụng trình phát đa phương tiện mã nguồn mở (Modular Media Player) đa nền tảng dành cho **Android** và **iOS**. Ứng dụng kết hợp sức mạnh phát video hiệu năng cao của **AndroidX Media3 (ExoPlayer)** trên Android và **MPVKit (libmpv + MoltenVK + VideoToolbox)** trên iOS, giao diện **Jetpack Compose / Compose Multiplatform (Material 3 & Liquid Glass)**, hỗ trợ toàn diện giao thức **Stremio / Nuvio Addon v3**, cùng kiến trúc mở rộng bằng tiện ích độc lập (Plugins) chạy trên môi trường sandbox **QuickJS-NG C99**.
 
 ---
 
@@ -46,8 +47,12 @@
 * **Cập nhật 1 chạm:** Tải gói cài đặt APK trực tiếp bên trong ứng dụng với thanh tiến trình trực quan và tự động gọi trình cài đặt hệ thống Android thông qua `FileProvider`.
 
 ### 6. Đồng Bộ Đám Mây & Chế Độ Đọc Truyện Tranh
-* **Google Drive Sync:** Đồng bộ hóa lịch sử xem, danh sách yêu thích và cấu hình cá nhân an toàn lên Google Drive riêng tư của người dùng.
-* **Vertical Comic Reader:** Trình đọc truyện tranh tối ưu cho màn hình cảm ứng: cuộn dọc liên tục mượt mà, hỗ trợ zoom đa điểm (Pinch-to-Zoom), chuyển chương tức thì và tự động ghi nhớ vị trí đọc.
+* **Google Drive Sync:** Đồng bộ hóa lịch sử xem, danh sách yêu thích, kho nguồn và Stremio Addons an toàn lên Google Drive (`appDataFolder`) trên cả Android và iOS (OAuth 2.0 PKCE qua `ASWebAuthenticationSession`).
+* **Vertical Comic Reader & Novel Reader:** Trình đọc truyện tranh cuộn dọc mượt mà và trình đọc truyện chữ (tùy biến cỡ chữ, theme tối/sepia/sáng, tự động ghi nhớ chương).
+
+### 7. Phiên Bản iOS (Kotlin Multiplatform + MPVKit)
+* **MPVKit Native (MoltenVK + VideoToolbox):** Phát mượt mà HLS, MP4, MKV, HDR và luồng Torrent qua **TorrServer** / **Stremio Server**, kèm **LocalHttpProxyServer** (`127.0.0.1`) tiêm custom HTTP headers (`Referer`, `Origin`, `User-Agent`) và giải mã HLS Data URI.
+* **Liquid Glass UI & TTS Gateway:** Giao diện kính lỏng nổi trong suốt, tùy biến đầy đủ vị trí/kiểu dáng phụ đề trực tiếp trên `libmpv` và hỗ trợ máy chủ **TTS Gateway** (giọng Neural qua `AVAudioPlayer`) kèm Audio Ducking.
 
 ---
 
@@ -58,31 +63,32 @@ Dự án được xây dựng theo chuẩn **Clean Architecture** và chia tách
 ```
 jkhx-player/
 ├── android/
-│   ├── app/                # Giao diện Jetpack Compose (HomeScreen, PlayerScreen, SettingsScreen...)
-│   │   ├── sync/           # Đồng bộ đám mây Google Drive Sync
-│   │   └── update/         # Quản lý cập nhật tự động (In-App Updater qua GitHub Releases)
+│   ├── app/                # Android UI Jetpack Compose (HomeScreen, PlayerScreen, SettingsScreen...)
+│   ├── shared/             # Kotlin Multiplatform Shared Core & Compose Multiplatform UI cho iOS
 │   ├── core/
-│   │   ├── player/         # Quản lý phát Media3 ExoPlayer, Subtitle Parser, TTS & Audio Ducking
-│   │   ├── network/        # Khách kết nối HTTP (OkHttp 4), bộ điều phối Stremio/Addon v3 & TMDB
-│   │   ├── database/       # Lưu trữ cục bộ Room Database (Lịch sử xem, Yêu thích, Cài đặt)
-│   │   └── model/          # Định nghĩa cấu trúc dữ liệu chung (Models, DTOs, Entities, Stremio)
+│   │   ├── player/         # Media3 ExoPlayer, Subtitle Parser, TTS & Audio Ducking (Android)
+│   │   ├── network/        # HTTP Client (OkHttp/Darwin Ktor), Stremio/Addon v3, TorrServer & TMDB
+│   │   ├── database/       # Room KMP SQLite Database (Lịch sử xem, Yêu thích, Tiến độ)
+│   │   └── model/          # Models, DTOs, Entities, Stremio chung cho Android & iOS
 │   └── plugin/
 │       ├── api/            # Hợp đồng interface chuẩn giữa Core App và Plugin JavaScript
-│       ├── runtime/        # QuickJS-NG C++ JNI Bridge và Headless Sniffer
+│       ├── runtime/        # QuickJS-NG C99 (Android NDK JNI & iOS C-Interop) + Headless Sniffer
 │       └── manager/        # Quản lý vòng đời, cài đặt và tải plugin từ manifest.json
+├── iosApp/                 # Xcode Swift Host (MPVKit, LocalProxy, WKWebView Sniffer, AVAudioPlayer, PKCE)
 └── plugins/
     └── template/           # Mẫu plugin tham khảo (Reference Implementation)
 ```
 
 ---
 
-## 📥 Tải Về & Cài Đặt (Download APK)
+## 📥 Tải Về & Cài Đặt (APK & IPA)
 
-Bạn có thể tải file APK cài đặt bản mới nhất đã được biên dịch sẵn tại trang **Releases**:
+Bạn có thể tải file **APK (Android)** hoặc **IPA unsigned (iOS)** mới nhất tại trang **Releases** / **Actions**:
 
-👉 **[Tải JKHX Player APK Mới Nhất Tại Đây](https://github.com/joandyou/jkhx-player/releases/latest)**
+👉 **[Tải JKHX Player Mới Nhất Tại Đây](https://github.com/joandyou/jkhx-player/releases/latest)**
 
-*(Yêu cầu thiết bị chạy Android 8.0 Oreo - API 26 trở lên)*.
+* **Android:** Yêu cầu Android 8.0 Oreo (API 26) trở lên.
+* **iOS:** Yêu cầu iOS 15.0 trở lên. Cài đặt file `.ipa` unsigned qua **TrollStore**, **AltStore**, **SideStore** hoặc **Sideloadly**.
 
 ---
 
@@ -106,6 +112,15 @@ JAVA_HOME=/path/to/jdk-17 ./gradlew assembleRelease
 
 # 3. File APK xuất xưởng sẽ nằm tại:
 # app/build/outputs/apk/release/app-release.apk
+```
+
+### Lệnh biên dịch iOS (trên macOS / Xcode 16+):
+```bash
+# Biên dịch khung KMP + ứng dụng iOS thành file unsigned .ipa:
+IOS_CONFIGURATION=Release ./scripts/build-ios-ipa.sh
+
+# File IPA xuất xưởng sẽ nằm tại:
+# build/ios-ipa/jkhx-player-<version>-unsigned-release.ipa
 ```
 
 ---

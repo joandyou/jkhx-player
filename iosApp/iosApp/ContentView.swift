@@ -4,7 +4,7 @@ import JkhxShared
 
 private struct ComposeRootView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0-alpha.0"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0-beta.1"
         return MainViewControllerKt.MainViewController(
             appVersion: version,
             onShareLogs: { logText in

@@ -1,9 +1,10 @@
 # JKHX Player 🎬📖
 
 [![Android](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-green.svg)](https://android.com)
+[![iOS](https://img.shields.io/badge/Platform-iOS%2015.0%2B%20(KMP%20%2B%20MPVKit)-blue.svg)](https://developer.apple.com/ios/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.0-purple.svg)](https://kotlinlang.org)
-[![Compose](https://img.shields.io/badge/UI-Jetpack%20Compose%20%7C%20Material%203-blue.svg)](https://developer.android.com/jetpack/compose)
-[![Media3](https://img.shields.io/badge/Playback-AndroidX%20Media3%20(ExoPlayer)-red.svg)](https://developer.android.com/media/media3)
+[![Compose](https://img.shields.io/badge/UI-Compose%20Multiplatform%20%7C%20Material%203-blue.svg)](https://developer.android.com/jetpack/compose)
+[![Playback](https://img.shields.io/badge/Playback-Media3%20ExoPlayer%20%7C%20MPVKit%20MoltenVK-red.svg)](https://mpv.io)
 [![QuickJS-NG](https://img.shields.io/badge/Runtime-QuickJS--NG%20NDK-orange.svg)](https://github.com/quickjs-ng/quickjs)
 [![Stremio](https://img.shields.io/badge/Addon%20Protocol-Stremio%20%2F%20Nuvio%20v3-cyan.svg)](https://stremio.com)
 [![License](https://img.shields.io/badge/License-Apache%202.0-lightgrey.svg)](LICENSE)
@@ -12,7 +13,7 @@
 
 ---
 
-**JKHX Player** is a modern, modular, open-source media player designed for the Android operating system. The application combines the high-performance playback engine of **AndroidX Media3 (ExoPlayer)**, the fluid and reactive UI of **Jetpack Compose (Material 3)**, comprehensive support for the **Stremio / Nuvio Addon v3 protocol**, and an extensible architecture powered by an isolated **QuickJS-NG NDK C++** sandbox.
+**JKHX Player** is a modern, modular, open-source cross-platform media player for **Android** and **iOS**. It pairs **AndroidX Media3 (ExoPlayer)** on Android and **MPVKit (libmpv + MoltenVK + VideoToolbox)** on iOS with **Jetpack Compose / Compose Multiplatform (Material 3 & Liquid Glass)**, full **Stremio / Nuvio Addon v3** compatibility, and an isolated **QuickJS-NG C99** plugin sandbox.
 
 ---
 
@@ -45,9 +46,13 @@
 * **Update Detection:** Directly queries the GitHub Releases API for new published versions.
 * **One-Click Upgrade:** Downloads the APK package in-app with a visual progress bar and triggers the system package installer securely via `FileProvider`.
 
-### 6. Cloud Synchronization & Vertical Comic Reader
-* **Google Drive Sync:** Privately sync watch history, bookmarks, and plugin preferences across all your Android devices using personal Google Drive storage.
-* **Vertical Comic Reader:** Optimized reading experience with seamless vertical scrolling, pinch-to-zoom, chapter navigation, and automatic reading progress tracking.
+### 6. Cloud Synchronization & Multi-Format Reader
+* **Google Drive Sync:** Privately sync watch history, bookmarks, repositories, and Stremio addons across Android and iOS devices using Google Drive `appDataFolder` (including iOS OAuth 2.0 PKCE via `ASWebAuthenticationSession`).
+* **Comic & Novel Reader:** Vertical Webtoon comic reader and customizable text novel reader with font sizing, dark/sepia/light themes, and automatic progress tracking.
+
+### 7. iOS Edition (Kotlin Multiplatform + MPVKit)
+* **MPVKit Native (MoltenVK + VideoToolbox):** Smooth hardware-accelerated playback for HLS, MP4, MKV, HDR, and Torrent streams via **TorrServer** / **Stremio Server**, backed by a **LocalHttpProxyServer** (`127.0.0.1`) for custom HTTP headers and HLS Data URI rewriting.
+* **Liquid Glass UI & TTS Gateway:** Translucent floating glass navigation, real-time `libmpv` subtitle position/style customization, and OpenAI-compatible **TTS Gateway** neural voiceover playback via `AVAudioPlayer` with Audio Ducking.
 
 ---
 
@@ -58,31 +63,32 @@ Built following **Clean Architecture** principles and split into decoupled Gradl
 ```
 jkhx-player/
 ├── android/
-│   ├── app/                # Jetpack Compose UI (HomeScreen, PlayerScreen, SettingsScreen...)
-│   │   ├── sync/           # Google Drive cloud data synchronization
-│   │   └── update/         # Automated In-App Updater via GitHub Releases API
+│   ├── app/                # Android Jetpack Compose UI (HomeScreen, PlayerScreen, SettingsScreen...)
+│   ├── shared/             # Kotlin Multiplatform Shared Core & Compose Multiplatform UI for iOS
 │   ├── core/
-│   │   ├── player/         # Media3 ExoPlayer management, Subtitle Parser, TTS & Audio Ducking
-│   │   ├── network/        # HTTP client (OkHttp 4), Stremio/Addon v3 dispatchers, TMDB client
-│   │   ├── database/       # Room SQLite Database (Watch History, Favorites, App Settings)
+│   │   ├── player/         # Media3 ExoPlayer, Subtitle Parser, TTS & Audio Ducking (Android)
+│   │   ├── network/        # HTTP Client (OkHttp/Darwin Ktor), Stremio/Addon v3, TorrServer & TMDB
+│   │   ├── database/       # Room KMP SQLite Database (Watch History, Favorites, Progress)
 │   │   └── model/          # Shared domain models (DTOs, Entities, Stremio data structures)
 │   └── plugin/
 │       ├── api/            # Standard interface contract between Core and JavaScript Plugins
-│       ├── runtime/        # QuickJS-NG C++ JNI Bridge and Headless Sniffer
+│       ├── runtime/        # QuickJS-NG C99 (Android NDK JNI & iOS C-Interop) + Headless Sniffer
 │       └── manager/        # Plugin lifecycle, remote installation, and manifest manager
+├── iosApp/                 # Xcode Swift Host (MPVKit, LocalProxy, WKWebView Sniffer, AVAudioPlayer, PKCE)
 └── plugins/
     └── template/           # Reference open-source plugin implementation
 ```
 
 ---
 
-## 📥 Download & Install (Release APK)
+## 📥 Download & Install (APK & IPA)
 
-Pre-built APK releases can be downloaded directly from GitHub:
+Pre-built Android **APK** and unsigned iOS **IPA** releases can be downloaded directly from GitHub:
 
-👉 **[Download Latest JKHX Player APK](https://github.com/joandyou/jkhx-player/releases/latest)**
+👉 **[Download Latest JKHX Player Release](https://github.com/joandyou/jkhx-player/releases/latest)**
 
-*(Requires Android 8.0 Oreo - API 26 or higher)*.
+* **Android:** Requires Android 8.0 Oreo (API 26) or higher.
+* **iOS:** Requires iOS 15.0 or higher. Sideload the unsigned `.ipa` via **TrollStore**, **AltStore**, **SideStore**, or **Sideloadly**.
 
 ---
 
@@ -106,6 +112,15 @@ JAVA_HOME=/path/to/jdk-17 ./gradlew assembleRelease
 
 # 3. Output APK will be located at:
 # app/build/outputs/apk/release/app-release.apk
+```
+
+### iOS Build Commands (macOS / Xcode 16+):
+```bash
+# Build KMP framework + iOS app into an unsigned .ipa:
+IOS_CONFIGURATION=Release ./scripts/build-ios-ipa.sh
+
+# Output IPA will be located at:
+# build/ios-ipa/jkhx-player-<version>-unsigned-release.ipa
 ```
 
 ---
