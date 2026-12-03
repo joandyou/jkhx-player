@@ -161,3 +161,20 @@ internal object IosTtsBridgeHolder {
 fun registerIosTtsDriver(driver: IosTtsSwiftDriver) {
     IosTtsBridgeHolder.driver = driver
 }
+
+interface IosGoogleAuthCallback {
+    fun onSuccess(email: String, accessToken: String, refreshToken: String)
+    fun onError(message: String)
+}
+
+interface IosGoogleAuthSwiftDriver {
+    fun signIn(clientId: String, callback: IosGoogleAuthCallback)
+}
+
+internal object IosGoogleAuthBridgeHolder {
+    var driver: IosGoogleAuthSwiftDriver? = null
+}
+
+fun registerIosGoogleAuthDriver(driver: IosGoogleAuthSwiftDriver) {
+    IosGoogleAuthBridgeHolder.driver = driver
+}

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.logging.LogPlatform
+import com.jkhx.player.shared.sync.PlatformGoogleAuth
 import com.jkhx.player.shared.ui.i18n.AppLanguage
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
@@ -85,6 +86,11 @@ fun SettingsScreen(
     var voiceoverRate by remember { mutableStateOf(container.getVoiceoverRate()) }
     var testingGemini by remember { mutableStateOf(false) }
     var geminiTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    var googleClientId by remember { mutableStateOf(container.getGoogleClientId()) }
+    var googleEmail by remember { mutableStateOf(container.getGoogleEmail()) }
+    var syncStatus by remember { mutableStateOf(container.getLastSyncSummary()) }
+    var isSyncing by remember { mutableStateOf(false) }
 
     fun dismissKeyboard() {
         focusManager.clearFocus()
@@ -334,6 +340,119 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(strings.save)
+                        }
+                    }
+                }
+            }
+
+            // Cloud Sync (Google Drive)
+            item {
+                Text(
+                    text = strings.cloudSyncSection,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(dimens.space8))
+                Card(
+                    shape = ShapeTokens.Card,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(dimens.space16),
+                        verticalArrangement = Arrangement.spacedBy(dimens.space10)
+                    ) {
+                        OutlinedTextField(
+                            value = googleClientId,
+                            onValueChange = { googleClientId = it },
+                            label = { Text(strings.googleClientIdLabel) },
+                            placeholder = { Text(strings.googleClientIdHint) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                container.setGoogleClientId(googleClientId)
+                                dismissKeyboard()
+                            }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (googleEmail.isBlank()) {
+                            Text(strings.googleNotSignedIn, style = MaterialTheme.typography.bodySmall, color = semantic.subText)
+                            Button(
+                                onClick = {
+                                    dismissKeyboard()
+                                    container.setGoogleClientId(googleClientId)
+                                    scope.launch {
+                                        isSyncing = true
+                                        val res = PlatformGoogleAuth.signIn(googleClientId)
+                                        res.onSuccess { auth ->
+                                            container.saveGoogleAuth(auth.email, auth.accessToken, auth.refreshToken)
+                                            googleEmail = auth.email
+                                            syncStatus = "${strings.googleSignedInAs}: ${auth.email}"
+                                        }.onFailure { err ->
+                                            syncStatus = "${strings.errorPrefix}: ${err.message}"
+                                        }
+                                        isSyncing = false
+                                    }
+                                },
+                                enabled = !isSyncing,
+                                shape = ShapeTokens.Button,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(strings.googleSignIn)
+                            }
+                        } else {
+                            Text(
+                                text = "${strings.googleSignedInAs}: $googleEmail",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SuccessGreen
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(dimens.space8)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        dismissKeyboard()
+                                        container.setGoogleClientId(googleClientId)
+                                        scope.launch {
+                                            isSyncing = true
+                                            val result = container.driveSyncService.syncNow(
+                                                database = container.database,
+                                                pluginManager = container.pluginManager,
+                                                clientId = container.getGoogleClientId(),
+                                                accessToken = container.getGoogleAccessToken(),
+                                                refreshToken = container.getGoogleRefreshToken(),
+                                                onTokenRefreshed = { newToken -> container.updateGoogleAccessToken(newToken) }
+                                            )
+                                            syncStatus = result.message
+                                            container.setLastSyncSummary(result.message)
+                                            isSyncing = false
+                                        }
+                                    },
+                                    enabled = !isSyncing,
+                                    shape = ShapeTokens.Button,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (isSyncing) strings.googleSyncing else strings.googleSyncNow)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        container.signOutGoogle()
+                                        googleEmail = ""
+                                        syncStatus = ""
+                                    },
+                                    enabled = !isSyncing,
+                                    shape = ShapeTokens.Button
+                                ) {
+                                    Text(strings.googleSignOut)
+                                }
+                            }
+                        }
+
+                        if (syncStatus.isNotBlank()) {
+                            Text(syncStatus, style = MaterialTheme.typography.bodySmall, color = semantic.subText)
                         }
                     }
                 }

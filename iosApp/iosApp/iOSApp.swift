@@ -70,6 +70,7 @@ struct iOSApp: App {
             proxyDriver: LocalHttpProxyServer.shared
         )
         IosPluginBridgesKt.registerIosTtsDriver(driver: IosTtsEngine.shared)
+        IosPluginBridgesKt.registerIosGoogleAuthDriver(driver: IosGoogleAuthDriverImpl.shared)
         IosPluginBridgesKt.registerIosOrientationHandler { lockName in
             OrientationLockCoordinator.shared.apply(lockName: lockName)
         }

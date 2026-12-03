@@ -190,7 +190,18 @@ data class AppStrings(
     val testConnection: String,
     val openSubtitlesKeyLabel: String,
     val subdlKeyLabel: String,
-    val voiceoverRateLabel: String
+    val voiceoverRateLabel: String,
+
+    // Cloud Sync
+    val cloudSyncSection: String,
+    val googleClientIdLabel: String,
+    val googleClientIdHint: String,
+    val googleSignIn: String,
+    val googleSignOut: String,
+    val googleSyncNow: String,
+    val googleSyncing: String,
+    val googleSignedInAs: String,
+    val googleNotSignedIn: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -357,7 +368,17 @@ val VietnameseStrings = AppStrings(
     testConnection = "Test kết nối",
     openSubtitlesKeyLabel = "OpenSubtitles API Key",
     subdlKeyLabel = "Subdl API Key",
-    voiceoverRateLabel = "Tốc độ đọc AI Voiceover"
+    voiceoverRateLabel = "Tốc độ đọc AI Voiceover",
+
+    cloudSyncSection = "Đồng bộ Google Drive (Cloud Sync)",
+    googleClientIdLabel = "iOS Google OAuth Client ID",
+    googleClientIdHint = "Nhập Client ID iOS từ Google Cloud Console",
+    googleSignIn = "Đăng nhập Google",
+    googleSignOut = "Đăng xuất",
+    googleSyncNow = "Đồng bộ ngay",
+    googleSyncing = "Đang đồng bộ...",
+    googleSignedInAs = "Đã kết nối",
+    googleNotSignedIn = "Chưa đăng nhập"
 )
 
 val EnglishStrings = AppStrings(
@@ -524,7 +545,17 @@ val EnglishStrings = AppStrings(
     testConnection = "Test Connection",
     openSubtitlesKeyLabel = "OpenSubtitles API Key",
     subdlKeyLabel = "Subdl API Key",
-    voiceoverRateLabel = "AI Voiceover Speed"
+    voiceoverRateLabel = "AI Voiceover Speed",
+
+    cloudSyncSection = "Google Drive Cloud Sync",
+    googleClientIdLabel = "iOS Google OAuth Client ID",
+    googleClientIdHint = "Enter iOS Client ID from Google Cloud Console",
+    googleSignIn = "Sign in with Google",
+    googleSignOut = "Sign Out",
+    googleSyncNow = "Sync Now",
+    googleSyncing = "Syncing...",
+    googleSignedInAs = "Connected as",
+    googleNotSignedIn = "Not signed in"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

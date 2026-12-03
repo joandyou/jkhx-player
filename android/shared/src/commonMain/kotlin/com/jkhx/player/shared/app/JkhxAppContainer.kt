@@ -8,6 +8,7 @@ import com.jkhx.player.shared.logging.JkhxLogger
 import com.jkhx.player.shared.logging.LogPlatform
 import com.jkhx.player.shared.settings.SettingsStore
 import com.jkhx.player.shared.subtitle.SharedSubtitleService
+import com.jkhx.player.shared.sync.SharedGoogleDriveSyncService
 import com.jkhx.player.shared.ui.components.initJkhxImageLoader
 import com.jkhx.player.shared.ui.i18n.AppLanguage
 import com.jkhx.player.shared.ui.theme.SharedThemeMode
@@ -27,6 +28,11 @@ private const val KEY_GEMINI_MODEL = "jkhx_ai_gemini_model"
 private const val KEY_OPENSUBTITLES_KEY = "jkhx_ai_opensubtitles_key"
 private const val KEY_SUBDL_KEY = "jkhx_ai_subdl_key"
 private const val KEY_VOICEOVER_RATE_X10 = "jkhx_ai_voiceover_rate_x10"
+private const val KEY_GDRIVE_CLIENT_ID = "jkhx_gdrive_client_id"
+private const val KEY_GDRIVE_EMAIL = "jkhx_gdrive_email"
+private const val KEY_GDRIVE_ACCESS_TOKEN = "jkhx_gdrive_access_token"
+private const val KEY_GDRIVE_REFRESH_TOKEN = "jkhx_gdrive_refresh_token"
+private const val KEY_GDRIVE_LAST_SYNC = "jkhx_gdrive_last_sync"
 
 class JkhxAppContainer private constructor() {
 
@@ -47,6 +53,10 @@ class JkhxAppContainer private constructor() {
     val subtitleService: SharedSubtitleService = SharedSubtitleService(
         httpClient = imageHttpClient,
         pluginManager = pluginManager
+    )
+
+    val driveSyncService: SharedGoogleDriveSyncService = SharedGoogleDriveSyncService(
+        httpClient = imageHttpClient
     )
 
     private val initMutex = Mutex()
@@ -126,6 +136,34 @@ class JkhxAppContainer private constructor() {
 
     fun getVoiceoverRate(): Double = (SettingsStore.getInt(KEY_VOICEOVER_RATE_X10, 11).coerceIn(5, 20)) / 10.0
     fun setVoiceoverRate(rate: Double) = SettingsStore.putInt(KEY_VOICEOVER_RATE_X10, ((rate * 10.0).toInt()).coerceIn(5, 20))
+
+    fun getGoogleClientId(): String = SettingsStore.getString(KEY_GDRIVE_CLIENT_ID, "")
+    fun setGoogleClientId(id: String) = SettingsStore.putString(KEY_GDRIVE_CLIENT_ID, id.trim())
+
+    fun getGoogleEmail(): String = SettingsStore.getString(KEY_GDRIVE_EMAIL, "")
+    fun getGoogleAccessToken(): String = SettingsStore.getString(KEY_GDRIVE_ACCESS_TOKEN, "")
+    fun getGoogleRefreshToken(): String = SettingsStore.getString(KEY_GDRIVE_REFRESH_TOKEN, "")
+    fun getLastSyncSummary(): String = SettingsStore.getString(KEY_GDRIVE_LAST_SYNC, "")
+    fun setLastSyncSummary(msg: String) = SettingsStore.putString(KEY_GDRIVE_LAST_SYNC, msg)
+
+    fun saveGoogleAuth(email: String, accessToken: String, refreshToken: String) {
+        SettingsStore.putString(KEY_GDRIVE_EMAIL, email)
+        SettingsStore.putString(KEY_GDRIVE_ACCESS_TOKEN, accessToken)
+        if (refreshToken.isNotBlank()) {
+            SettingsStore.putString(KEY_GDRIVE_REFRESH_TOKEN, refreshToken)
+        }
+    }
+
+    fun updateGoogleAccessToken(token: String) {
+        SettingsStore.putString(KEY_GDRIVE_ACCESS_TOKEN, token)
+    }
+
+    fun signOutGoogle() {
+        SettingsStore.remove(KEY_GDRIVE_EMAIL)
+        SettingsStore.remove(KEY_GDRIVE_ACCESS_TOKEN)
+        SettingsStore.remove(KEY_GDRIVE_REFRESH_TOKEN)
+        SettingsStore.remove(KEY_GDRIVE_LAST_SYNC)
+    }
 
     companion object {
         val shared: JkhxAppContainer by lazy { JkhxAppContainer() }
