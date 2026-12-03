@@ -40,6 +40,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private let view = MpvMetalContainerView(frame: .zero)
     private let listener: IosPlayerEventListener
     private let eventQueue = DispatchQueue(label: "com.jkhx.mpv.events", qos: .userInitiated)
+    private let commandQueue = DispatchQueue(label: "com.jkhx.mpv.commands", qos: .userInitiated)
     private let stateLock = NSLock()
 
     private var mpv: OpaquePointer?
@@ -129,6 +130,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
 
     private func startEventLoop() {
         eventQueue.async { [weak self] in
+            var activeHandle: OpaquePointer? = nil
             while true {
                 guard let self else { break }
                 self.stateLock.lock()
@@ -136,6 +138,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                 let handle = self.mpv
                 self.stateLock.unlock()
 
+                if let handle { activeHandle = handle }
                 if destroyed || handle == nil { break }
 
                 guard let eventPtr = mpv_wait_event(handle, 0.25) else { continue }
@@ -143,6 +146,14 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
 
                 switch event.event_id {
                 case MPV_EVENT_SHUTDOWN:
+                    self.stateLock.lock()
+                    self.isDestroyed = true
+                    self.mpv = nil
+                    self.stateLock.unlock()
+                    if let h = activeHandle {
+                        mpv_terminate_destroy(h)
+                        activeHandle = nil
+                    }
                     return
                 case MPV_EVENT_START_FILE:
                     self.isBuffering = true
@@ -153,21 +164,33 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                     self.refreshTracks()
                     self.notifyState()
                 case MPV_EVENT_END_FILE:
-                    if let endData = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee,
-                       endData.reason == MPV_END_FILE_REASON_ERROR {
-                        self.lastError = String(cString: mpv_error_string(endData.error))
-                        self.isBuffering = false
-                        self.notifyState()
+                    if let rawData = event.data {
+                        let endData = UnsafePointer<mpv_event_end_file>(OpaquePointer(rawData)).pointee
+                        if endData.reason == MPV_END_FILE_REASON_ERROR {
+                            self.lastError = String(cString: mpv_error_string(endData.error))
+                            self.isBuffering = false
+                            self.notifyState()
+                        }
                     }
                 case MPV_EVENT_PROPERTY_CHANGE:
-                    if let prop = event.data?.assumingMemoryBound(to: mpv_event_property.self).pointee,
-                       let namePtr = prop.name {
-                        let name = String(cString: namePtr)
-                        self.handlePropertyChange(name: name, prop: prop)
+                    if let rawData = event.data {
+                        let prop = UnsafePointer<mpv_event_property>(OpaquePointer(rawData)).pointee
+                        if let namePtr = prop.name {
+                            let name = String(cString: namePtr)
+                            self.handlePropertyChange(name: name, prop: prop)
+                        }
                     }
                 default:
                     break
                 }
+            }
+            if let h = activeHandle {
+                mpv_terminate_destroy(h)
+                MainViewControllerKt.logFromSwift(
+                    level: "INFO",
+                    tag: "MPV",
+                    message: "libmpv destroyed cleanly"
+                )
             }
         }
     }
@@ -275,7 +298,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         isEmbed: Bool,
         startPositionMs: Int64
     ) {
-        eventQueue.async { [weak self] in
+        commandQueue.async { [weak self] in
             guard let self else { return }
             self.stateLock.lock()
             let handle = self.mpv
@@ -313,7 +336,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     }
 
     func play() {
-        eventQueue.async { [weak self] in
+        commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
             var flag: Int32 = 0
             mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &flag)
@@ -321,7 +344,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     }
 
     func pause() {
-        eventQueue.async { [weak self] in
+        commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
             var flag: Int32 = 1
             mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &flag)
@@ -329,7 +352,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     }
 
     func seekTo(positionMs: Int64) {
-        eventQueue.async { [weak self] in
+        commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
             let secStr = String(format: "%.3f", Double(max(0, positionMs)) / 1000.0)
             self.sendCommand(handle, ["seek", secStr, "absolute"])
@@ -337,7 +360,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     }
 
     func setSpeed(rate: Double) {
-        eventQueue.async { [weak self] in
+        commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
             var val = rate
             mpv_set_property(handle, "speed", MPV_FORMAT_DOUBLE, &val)
@@ -345,7 +368,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     }
 
     func selectAudioTrack(trackId: Int32) {
-        eventQueue.async { [weak self] in
+        commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
             var val = Int64(trackId)
             mpv_set_property(handle, "aid", MPV_FORMAT_INT64, &val)
@@ -353,7 +376,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     }
 
     func selectSubtitleTrack(trackId: Int32) {
-        eventQueue.async { [weak self] in
+        commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
             if trackId <= 0 {
                 mpv_set_property_string(handle, "sid", "no")
@@ -376,34 +399,24 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         stateLock.unlock()
 
         if let handle {
-            eventQueue.async {
-                var args: [UnsafePointer<CChar>?] = [strdup("quit"), nil]
-                args.withUnsafeMutableBufferPointer { buf in
-                    mpv_command(handle, buf.baseAddress)
-                }
-                if let ptr = args[0] { free(UnsafeMutableRawPointer(mutating: ptr)) }
-                mpv_terminate_destroy(handle)
-                MainViewControllerKt.logFromSwift(
-                    level: "INFO",
-                    tag: "MPV",
-                    message: "libmpv destroyed cleanly"
-                )
+            commandQueue.async { [weak self] in
+                self?.sendCommand(handle, ["quit"])
+                mpv_wakeup(handle)
             }
         }
     }
 
     private func sendCommand(_ handle: OpaquePointer, _ args: [String]) {
-        var cStrings: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
-        cStrings.append(nil)
+        var cargs: [UnsafePointer<CChar>?] = args.map { arg in
+            arg.withCString { cStr in UnsafePointer(strdup(cStr)) }
+        }
+        cargs.append(nil)
         defer {
-            for ptr in cStrings where ptr != nil {
-                free(ptr)
+            for ptr in cargs where ptr != nil {
+                free(UnsafeMutablePointer(mutating: ptr!))
             }
         }
-        var constPtrs: [UnsafePointer<CChar>?] = cStrings.map { UnsafePointer($0) }
-        constPtrs.withUnsafeMutableBufferPointer { buf in
-            mpv_command(handle, buf.baseAddress)
-        }
+        mpv_command(handle, &cargs)
     }
 }
 
