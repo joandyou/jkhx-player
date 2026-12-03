@@ -3,6 +3,7 @@ package com.jkhx.player.core.model.stremio
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.roundToLong
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -347,8 +348,8 @@ data class StremioTorrentStats(
         get() {
             val speed = downloadSpeed.toLong()
             return when {
-                speed >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB/s", speed.toDouble() / (1024.0 * 1024.0))
-                speed >= 1024L -> String.format(java.util.Locale.US, "%.0f KB/s", speed.toDouble() / 1024.0)
+                speed >= 1024L * 1024L -> "${formatDecimal(speed.toDouble() / (1024.0 * 1024.0), 1)} MB/s"
+                speed >= 1024L -> "${formatDecimal(speed.toDouble() / 1024.0, 0)} KB/s"
                 speed > 0 -> "$speed B/s"
                 else -> "0 KB/s"
             }
@@ -360,17 +361,17 @@ data class StremioTorrentStats(
             val mebibyte = 1024.0 * 1024.0
             val gibibyte = 1024.0 * 1024.0 * 1024.0
             return when {
-                bytes >= gibibyte -> String.format(java.util.Locale.US, "%.2f GB", bytes / gibibyte)
-                bytes >= mebibyte -> String.format(java.util.Locale.US, "%.1f MB", bytes / mebibyte)
-                bytes >= 1024.0 -> String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+                bytes >= gibibyte -> "${formatDecimal(bytes / gibibyte, 2)} GB"
+                bytes >= mebibyte -> "${formatDecimal(bytes / mebibyte, 1)} MB"
+                bytes >= 1024.0 -> "${formatDecimal(bytes / 1024.0, 0)} KB"
                 else -> "${downloaded} B"
             }
         }
 
     val streamLenFormatted: String
         get() = when {
-            streamLen >= 1024L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.2f GB", streamLen.toDouble() / (1024.0 * 1024.0 * 1024.0))
-            streamLen >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", streamLen.toDouble() / (1024.0 * 1024.0))
+            streamLen >= 1024L * 1024L * 1024L -> "${formatDecimal(streamLen.toDouble() / (1024.0 * 1024.0 * 1024.0), 2)} GB"
+            streamLen >= 1024L * 1024L -> "${formatDecimal(streamLen.toDouble() / (1024.0 * 1024.0), 1)} MB"
             else -> "$streamLen B"
         }
 }
@@ -387,11 +388,23 @@ data class StremioServerSettingsValues(
         get() {
             val bytes = cacheSize?.toLong() ?: 0L
             return when {
-                bytes >= 1024L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f GiB", bytes.toDouble() / (1024.0 * 1024.0 * 1024.0))
-                bytes >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.0f MiB", bytes.toDouble() / (1024.0 * 1024.0))
+                bytes >= 1024L * 1024L * 1024L -> "${formatDecimal(bytes.toDouble() / (1024.0 * 1024.0 * 1024.0), 1)} GiB"
+                bytes >= 1024L * 1024L -> "${formatDecimal(bytes.toDouble() / (1024.0 * 1024.0), 0)} MiB"
                 else -> "0 B"
             }
         }
+}
+
+private fun formatDecimal(value: Double, decimals: Int): String {
+    if (decimals <= 0) return value.roundToLong().toString()
+    var factor = 1L
+    repeat(decimals) { factor *= 10L }
+    val scaled = (value * factor).roundToLong()
+    val sign = if (scaled < 0L) "-" else ""
+    val absVal = if (scaled < 0L) -scaled else scaled
+    val intPart = absVal / factor
+    val fracPart = (absVal % factor).toString().padStart(decimals, '0')
+    return "$sign$intPart.$fracPart"
 }
 
 @Serializable

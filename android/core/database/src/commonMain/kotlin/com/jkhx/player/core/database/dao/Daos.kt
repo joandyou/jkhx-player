@@ -1,6 +1,7 @@
 package com.jkhx.player.core.database.dao
 
 import androidx.room.*
+import com.jkhx.player.core.database.dbCurrentTimeMillis
 import com.jkhx.player.core.database.entity.FavoriteEntity
 import com.jkhx.player.core.database.entity.HistoryEntity
 import com.jkhx.player.core.database.entity.PlaybackProgressEntity
@@ -184,7 +185,7 @@ interface LocalLibraryDao {
     suspend fun update(item: com.jkhx.player.core.database.entity.LocalLibraryEntity)
 
     @Query("UPDATE local_library SET lastOpenedAt = :timestamp WHERE id = :id")
-    suspend fun updateLastOpened(id: String, timestamp: Long = System.currentTimeMillis())
+    suspend fun updateLastOpened(id: String, timestamp: Long = dbCurrentTimeMillis())
 
     @Query("UPDATE local_library SET subtitleUri = :subtitleUri WHERE id = :id")
     suspend fun updateSubtitleUri(id: String, subtitleUri: String?)
@@ -246,7 +247,7 @@ interface RemoteServerDao {
     suspend fun update(server: com.jkhx.player.core.database.entity.RemoteServerEntity)
 
     @Query("UPDATE remote_servers SET lastConnectedAt = :timestamp WHERE id = :id")
-    suspend fun updateLastConnected(id: String, timestamp: Long = System.currentTimeMillis())
+    suspend fun updateLastConnected(id: String, timestamp: Long = dbCurrentTimeMillis())
 
     @Delete
     suspend fun delete(server: com.jkhx.player.core.database.entity.RemoteServerEntity)
