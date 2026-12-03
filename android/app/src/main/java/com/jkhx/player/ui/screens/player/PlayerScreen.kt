@@ -121,6 +121,7 @@ import com.jkhx.player.ui.theme.AppTheme
 import com.jkhx.player.ui.theme.ShapeTokens
 import com.jkhx.player.ui.theme.tvFocusableItem
 import com.jkhx.player.core.database.AppDatabase
+import com.jkhx.player.core.database.getInstance
 import com.jkhx.player.core.database.entity.HistoryEntity
 import com.jkhx.player.core.database.entity.PlaybackProgressEntity
 import com.jkhx.player.core.model.EpisodeData

@@ -25,6 +25,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.jkhx.player.R
 import com.jkhx.player.core.database.AppDatabase
+import com.jkhx.player.core.database.getInstance
 import com.jkhx.player.core.database.entity.LocalLibraryEntity
 import com.jkhx.player.core.database.entity.RemoteServerEntity
 import com.jkhx.player.core.remote.client.RemoteClientFactory

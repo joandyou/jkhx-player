@@ -2,6 +2,7 @@ package com.jkhx.player
 
 import android.app.Application
 import com.jkhx.player.core.database.AppDatabase
+import com.jkhx.player.core.database.getInstance
 import com.jkhx.player.plugin.manager.PluginManager
 import com.jkhx.player.plugin.runtime.QuickJsRuntime
 import kotlinx.coroutines.CoroutineScope

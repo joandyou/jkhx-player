@@ -69,6 +69,7 @@ import com.jkhx.player.ActivePlayerSession
 import com.jkhx.player.JkhxApplication
 import com.jkhx.player.R
 import com.jkhx.player.core.database.AppDatabase
+import com.jkhx.player.core.database.getInstance
 import com.jkhx.player.core.database.entity.HistoryEntity
 import com.jkhx.player.core.database.entity.PlaybackProgressEntity
 import com.jkhx.player.core.model.EpisodeData

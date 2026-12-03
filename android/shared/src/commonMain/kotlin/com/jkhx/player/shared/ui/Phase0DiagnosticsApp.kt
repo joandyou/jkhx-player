@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jkhx.player.shared.diagnostics.CoreSelfTestRunner
+import com.jkhx.player.shared.diagnostics.SelfTestReport
 import com.jkhx.player.shared.logging.JkhxLogger
 import com.jkhx.player.shared.logging.LogPlatform
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +69,7 @@ fun Phase0DiagnosticsApp(
 ) {
     LaunchedEffect(Unit) {
         JkhxLogger.refreshCrashLog()
-        JkhxLogger.info("App", "Phase 0 Diagnostics ready (version=$appVersion, platform=${LogPlatform.platformName()})")
+        JkhxLogger.info("App", "Phase 1 Diagnostics ready (version=$appVersion, platform=${LogPlatform.platformName()})")
     }
 
     val entries by JkhxLogger.entries.collectAsState()
@@ -75,10 +77,12 @@ fun Phase0DiagnosticsApp(
     val lanConfig by JkhxLogger.lanConfig.collectAsState()
 
     var selectedTag by remember { mutableStateOf("ALL") }
-    var hostInput by remember { mutableStateOf(lanConfig.host.ifBlank { "192.168.1.10" }) }
-    var portInput by remember { mutableStateOf(lanConfig.port.toString()) }
+    var hostInput by remember(lanConfig.host) { mutableStateOf(lanConfig.host.ifBlank { "192.168.123.4" }) }
+    var portInput by remember(lanConfig.port) { mutableStateOf(lanConfig.port.toString()) }
     var lanStatusMessage by remember { mutableStateOf<String?>(null) }
     var armCrashTest by remember { mutableStateOf(false) }
+    var isRunningSelfTest by remember { mutableStateOf(false) }
+    var selfTestReport by remember { mutableStateOf<SelfTestReport?>(null) }
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -94,11 +98,11 @@ fun Phase0DiagnosticsApp(
                 .background(MaterialTheme.colorScheme.background)
                 .safeDrawingPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column {
                 Text(
-                    text = "JKHX Player iOS — Phase 0",
+                    text = "JKHX Player iOS — Phase 1",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -162,6 +166,49 @@ fun Phase0DiagnosticsApp(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
+                            text = "Phase 1 Core Self-Test",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Button(
+                            enabled = !isRunningSelfTest,
+                            onClick = {
+                                isRunningSelfTest = true
+                                coroutineScope.launch {
+                                    selfTestReport = CoreSelfTestRunner.runAll()
+                                    isRunningSelfTest = false
+                                }
+                            }
+                        ) {
+                            Text(if (isRunningSelfTest) "Đang chạy..." else "Run Self-Test")
+                        }
+                    }
+                    selfTestReport?.let { report ->
+                        Text(
+                            text = report.summary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = if (report.passed) Color(0xFF81C784) else Color(0xFFFF8A8A)
+                        )
+                    }
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
                             text = "LAN UDP Log Streamer",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
@@ -171,7 +218,7 @@ fun Phase0DiagnosticsApp(
                             onCheckedChange = { enabled ->
                                 val parsedPort = portInput.toIntOrNull() ?: 9999
                                 JkhxLogger.updateLanConfig(enabled, hostInput, parsedPort)
-                                lanStatusMessage = if (enabled) "Đã bật gửi UDP tới $hostInput:$parsedPort" else "Đã tắt LAN log"
+                                lanStatusMessage = if (enabled) "Đã lưu & bật UDP tới $hostInput:$parsedPort" else "Đã tắt LAN log"
                             }
                         )
                     }

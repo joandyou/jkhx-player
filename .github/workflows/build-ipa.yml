@@ -17,6 +17,8 @@ on:
     paths:
       - 'iosApp/**'
       - 'android/shared/**'
+      - 'android/core/**'
+      - 'android/plugin/api/**'
       - 'android/gradle/libs.versions.toml'
       - 'scripts/build-ios-ipa.sh'
       - '.github/workflows/build-ipa.yml'

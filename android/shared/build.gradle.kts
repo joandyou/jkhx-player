@@ -26,6 +26,10 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            implementation(project(":core:model"))
+            implementation(project(":core:network"))
+            implementation(project(":core:database"))
+            implementation(project(":plugin:api"))
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)

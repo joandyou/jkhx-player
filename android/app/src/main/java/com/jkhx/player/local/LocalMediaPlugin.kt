@@ -3,6 +3,7 @@ package com.jkhx.player.local
 import android.content.Context
 import android.net.Uri
 import com.jkhx.player.core.database.AppDatabase
+import com.jkhx.player.core.database.getInstance
 import com.jkhx.player.core.database.dao.LocalLibraryDao
 import com.jkhx.player.core.model.*
 import com.jkhx.player.core.remote.client.RemoteClientFactory
@@ -138,7 +139,7 @@ class LocalMediaPlugin(
                 val subPath = obj["subPath"]?.jsonPrimitive?.content
                 val protocol = obj["protocol"]?.jsonPrimitive?.content ?: "smb"
 
-                val server = com.jkhx.player.core.database.AppDatabase.getInstance(context).remoteServerDao().getById(serverId)
+                val server = AppDatabase.getInstance(context).remoteServerDao().getById(serverId)
                     ?: throw Exception("Không tìm thấy cấu hình máy chủ: $serverId")
 
                 val client = com.jkhx.player.core.remote.client.RemoteClientFactory.getClient(server)

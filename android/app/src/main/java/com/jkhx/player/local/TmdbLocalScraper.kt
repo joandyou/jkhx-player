@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.jkhx.player.JkhxApplication
 import com.jkhx.player.core.database.AppDatabase
+import com.jkhx.player.core.database.getInstance
 import com.jkhx.player.core.network.tmdb.TmdbConfig
 import com.jkhx.player.core.network.tmdb.TmdbItemResult
 import kotlinx.coroutines.Dispatchers
