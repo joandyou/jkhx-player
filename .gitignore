@@ -1,5 +1,6 @@
 *.apk
 *.aab
+*.ipa
 *.iml
 .gradle
 local.properties
@@ -40,3 +41,9 @@ GITHUB_WORKFLOW_GUIDE.md
 plugins/*
 !plugins/template/
 !plugins/README.md
+
+# iOS / Xcode build artifacts
+iosApp/DerivedData/
+iosApp/.swiftpm/
+iosApp/xcuserdata/
+iosApp/iosApp.xcodeproj/xcuserdata/
