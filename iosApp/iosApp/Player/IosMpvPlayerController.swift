@@ -82,6 +82,11 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private var volumePercent: Double = 100.0
     private var subScale: Double = 1.0
     private var subDelaySec: Double = 0.0
+    private var subPos: Int64 = 95
+    private var subBold: Bool = false
+    private var subColorHex: String = "#FFFFFFFF"
+    private var subOutlineEnabled: Bool = true
+    private var subOutlineColorHex: String = "#FF000000"
     private var currentSpeed: Double = 1.0
     private var nowPlaying: IosNowPlayingController?
 
@@ -461,15 +466,25 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         }
     }
 
-    func setSubtitleStyle(scale: Double, delaySec: Double) {
+    func setSubtitleStyle(
+        scale: Double,
+        delaySec: Double,
+        verticalPos: Int32,
+        isBold: Bool,
+        textColorHex: String,
+        outlineEnabled: Bool,
+        outlineColorHex: String
+    ) {
         subScale = scale
         subDelaySec = delaySec
+        subPos = Int64(min(max(verticalPos, 50), 100))
+        subBold = isBold
+        subColorHex = textColorHex
+        subOutlineEnabled = outlineEnabled
+        subOutlineColorHex = outlineColorHex
         commandQueue.async { [weak self] in
             guard let self, let handle = self.mpv, !self.isDestroyed else { return }
-            var s = scale
-            var d = delaySec
-            mpv_set_property(handle, "sub-scale", MPV_FORMAT_DOUBLE, &s)
-            mpv_set_property(handle, "sub-delay", MPV_FORMAT_DOUBLE, &d)
+            self.applySubtitleStyle(handle)
         }
     }
 
@@ -507,12 +522,23 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         applyAspect(handle, mode: aspectMode)
         var vol = volumePercent
         mpv_set_property(handle, "volume", MPV_FORMAT_DOUBLE, &vol)
-        var s = subScale
-        mpv_set_property(handle, "sub-scale", MPV_FORMAT_DOUBLE, &s)
-        var d = subDelaySec
-        mpv_set_property(handle, "sub-delay", MPV_FORMAT_DOUBLE, &d)
+        applySubtitleStyle(handle)
         var spd = currentSpeed
         mpv_set_property(handle, "speed", MPV_FORMAT_DOUBLE, &spd)
+    }
+
+    private func applySubtitleStyle(_ handle: OpaquePointer) {
+        var s = subScale
+        var d = subDelaySec
+        var pos = subPos
+        var borderSize = subOutlineEnabled ? 2.5 : 0.0
+        mpv_set_property(handle, "sub-scale", MPV_FORMAT_DOUBLE, &s)
+        mpv_set_property(handle, "sub-delay", MPV_FORMAT_DOUBLE, &d)
+        mpv_set_property(handle, "sub-pos", MPV_FORMAT_INT64, &pos)
+        mpv_set_property_string(handle, "sub-bold", subBold ? "yes" : "no")
+        mpv_set_property_string(handle, "sub-color", subColorHex)
+        mpv_set_property(handle, "sub-border-size", MPV_FORMAT_DOUBLE, &borderSize)
+        mpv_set_property_string(handle, "sub-border-color", subOutlineColorHex)
     }
 
     private func applyAspect(_ handle: OpaquePointer, mode: String) {

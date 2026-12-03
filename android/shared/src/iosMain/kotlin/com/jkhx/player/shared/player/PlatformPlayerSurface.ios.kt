@@ -80,7 +80,15 @@ actual fun PlatformPlayerSurface(
                     override fun selectAudioTrack(trackId: Int) = s.selectAudioTrack(trackId)
                     override fun selectSubtitleTrack(trackId: Int) = s.selectSubtitleTrack(trackId)
                     override fun setAspectMode(mode: String) = s.setAspectMode(mode)
-                    override fun setSubtitleStyle(scale: Double, delaySec: Double) = s.setSubtitleStyle(scale, delaySec)
+                    override fun setSubtitleStyle(style: SharedSubtitleStyle) = s.setSubtitleStyle(
+                        scale = style.scale,
+                        delaySec = style.delaySec,
+                        verticalPos = style.verticalPos,
+                        isBold = style.isBold,
+                        textColorHex = style.textColorHex,
+                        outlineEnabled = style.outlineEnabled,
+                        outlineColorHex = style.outlineColorHex
+                    )
                     override fun setVolume(percent: Double) = s.setVolume(percent)
                     override fun setScreenBrightness(value: Double) = s.setScreenBrightness(value)
                     override fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?) =

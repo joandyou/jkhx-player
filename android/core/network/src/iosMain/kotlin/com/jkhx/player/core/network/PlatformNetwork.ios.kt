@@ -25,7 +25,6 @@ actual fun createPlatformHttpClient(
     return HttpClient(Darwin) {
         followRedirects = true
         install(HttpTimeout) {
-            connectTimeoutMillis = connectTimeoutMs
             requestTimeoutMillis = readTimeoutMs
             socketTimeoutMillis = readTimeoutMs
         }

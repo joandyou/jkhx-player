@@ -6,6 +6,7 @@ import com.jkhx.player.plugin.manager.PluginManager
 import com.jkhx.player.shared.diagnostics.getPlatformDatabase
 import com.jkhx.player.shared.logging.JkhxLogger
 import com.jkhx.player.shared.logging.LogPlatform
+import com.jkhx.player.shared.player.SharedSubtitleStyle
 import com.jkhx.player.shared.settings.SettingsStore
 import com.jkhx.player.shared.subtitle.SharedSubtitleService
 import com.jkhx.player.shared.sync.SharedGoogleDriveSyncService
@@ -28,6 +29,15 @@ private const val KEY_GEMINI_MODEL = "jkhx_ai_gemini_model"
 private const val KEY_OPENSUBTITLES_KEY = "jkhx_ai_opensubtitles_key"
 private const val KEY_SUBDL_KEY = "jkhx_ai_subdl_key"
 private const val KEY_VOICEOVER_RATE_X10 = "jkhx_ai_voiceover_rate_x10"
+private const val KEY_VOICEOVER_LANG = "jkhx_ai_voiceover_lang"
+private const val KEY_VOICEOVER_DUCKING_PCT = "jkhx_ai_voiceover_ducking_pct"
+private const val KEY_SUB_SCALE_X10 = "jkhx_player_sub_scale_x10"
+private const val KEY_SUB_DELAY_X10 = "jkhx_player_sub_delay_x10"
+private const val KEY_SUB_POS = "jkhx_player_sub_pos"
+private const val KEY_SUB_BOLD = "jkhx_player_sub_bold"
+private const val KEY_SUB_COLOR = "jkhx_player_sub_color"
+private const val KEY_SUB_OUTLINE = "jkhx_player_sub_outline"
+private const val KEY_SUB_OUTLINE_COLOR = "jkhx_player_sub_outline_color"
 private const val KEY_GDRIVE_CLIENT_ID = "jkhx_gdrive_client_id"
 private const val KEY_GDRIVE_EMAIL = "jkhx_gdrive_email"
 private const val KEY_GDRIVE_ACCESS_TOKEN = "jkhx_gdrive_access_token"
@@ -176,6 +186,38 @@ class JkhxAppContainer private constructor() {
 
     fun getVoiceoverRate(): Double = (SettingsStore.getInt(KEY_VOICEOVER_RATE_X10, 11).coerceIn(5, 20)) / 10.0
     fun setVoiceoverRate(rate: Double) = SettingsStore.putInt(KEY_VOICEOVER_RATE_X10, ((rate * 10.0).toInt()).coerceIn(5, 20))
+
+    fun getVoiceoverLanguage(): String = SettingsStore.getString(KEY_VOICEOVER_LANG, "vi-VN").ifBlank { "vi-VN" }
+    fun setVoiceoverLanguage(lang: String) = SettingsStore.putString(KEY_VOICEOVER_LANG, lang.trim().ifBlank { "vi-VN" })
+
+    fun getVoiceoverDuckingPercent(): Int = SettingsStore.getInt(KEY_VOICEOVER_DUCKING_PCT, 35).coerceIn(10, 80)
+    fun setVoiceoverDuckingPercent(percent: Int) = SettingsStore.putInt(KEY_VOICEOVER_DUCKING_PCT, percent.coerceIn(10, 80))
+
+    fun getSubtitleStyle(): SharedSubtitleStyle = SharedSubtitleStyle(
+        scale = (SettingsStore.getInt(KEY_SUB_SCALE_X10, 10).coerceIn(6, 18)) / 10.0,
+        delaySec = (SettingsStore.getInt(KEY_SUB_DELAY_X10, 0).coerceIn(-100, 100)) / 10.0,
+        verticalPos = SettingsStore.getInt(KEY_SUB_POS, 95).coerceIn(50, 100),
+        isBold = SettingsStore.getBoolean(KEY_SUB_BOLD, false),
+        textColorHex = SettingsStore.getString(KEY_SUB_COLOR, "#FFFFFFFF").ifBlank { "#FFFFFFFF" },
+        outlineEnabled = SettingsStore.getBoolean(KEY_SUB_OUTLINE, true),
+        outlineColorHex = SettingsStore.getString(KEY_SUB_OUTLINE_COLOR, "#FF000000").ifBlank { "#FF000000" }
+    )
+
+    fun setSubtitleStyle(style: SharedSubtitleStyle) {
+        SettingsStore.putInt(KEY_SUB_SCALE_X10, ((style.scale * 10.0).toInt()).coerceIn(6, 18))
+        SettingsStore.putInt(KEY_SUB_DELAY_X10, ((style.delaySec * 10.0).toInt()).coerceIn(-100, 100))
+        SettingsStore.putInt(KEY_SUB_POS, style.verticalPos.coerceIn(50, 100))
+        SettingsStore.putBoolean(KEY_SUB_BOLD, style.isBold)
+        SettingsStore.putString(KEY_SUB_COLOR, style.textColorHex)
+        SettingsStore.putBoolean(KEY_SUB_OUTLINE, style.outlineEnabled)
+        SettingsStore.putString(KEY_SUB_OUTLINE_COLOR, style.outlineColorHex)
+    }
+
+    fun resetSubtitleStyle(): SharedSubtitleStyle {
+        val defaults = SharedSubtitleStyle()
+        setSubtitleStyle(defaults)
+        return defaults
+    }
 
     fun getGoogleClientId(): String = SettingsStore.getString(KEY_GDRIVE_CLIENT_ID, "")
     fun setGoogleClientId(id: String) = SettingsStore.putString(KEY_GDRIVE_CLIENT_ID, id.trim())

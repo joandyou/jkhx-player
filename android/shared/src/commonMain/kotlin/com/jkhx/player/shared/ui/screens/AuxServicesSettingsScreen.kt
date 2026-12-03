@@ -42,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jkhx.player.shared.app.JkhxAppContainer
@@ -171,7 +172,11 @@ fun AuxServicesSettingsScreen(
                                 onValueChange = { torrUrl = it },
                                 label = { Text(strings.torrServerUrlLabel) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Done
+                                ),
                                 keyboardActions = KeyboardActions(onDone = {
                                     saveDirectStreaming()
                                     dismissKeyboard()
@@ -183,7 +188,11 @@ fun AuxServicesSettingsScreen(
                                 onValueChange = { torrUser = it },
                                 label = { Text(strings.torrServerUserLabel) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Done
+                                ),
                                 keyboardActions = KeyboardActions(onDone = {
                                     saveDirectStreaming()
                                     dismissKeyboard()
@@ -196,7 +205,11 @@ fun AuxServicesSettingsScreen(
                                 label = { Text(strings.torrServerPassLabel) },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
                                 keyboardActions = KeyboardActions(onDone = {
                                     saveDirectStreaming()
                                     dismissKeyboard()
@@ -209,7 +222,11 @@ fun AuxServicesSettingsScreen(
                                 onValueChange = { stremioUrl = it },
                                 label = { Text(strings.stremioServerUrlLabel) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Done
+                                ),
                                 keyboardActions = KeyboardActions(onDone = {
                                     saveDirectStreaming()
                                     dismissKeyboard()
@@ -231,15 +248,16 @@ fun AuxServicesSettingsScreen(
                                         checkingServer = true
                                         val client = container.pluginManager.getStremioClient()
                                         val health = if (engineMode == "torrserver") {
-                                            client.checkTorrServerHealth(torrUrl, container.getTorrServerAuthHeader())
+                                            client.checkTorrServerHealth(torrUrl.trim(), container.getTorrServerAuthHeader())
                                         } else {
-                                            client.checkStreamingServerHealth(stremioUrl)
+                                            client.checkStreamingServerHealth(stremioUrl.trim())
                                         }
                                         serverHealthStatus = if (health.isOnline) {
                                             val ver = health.version?.let { " v$it" }.orEmpty()
                                             true to "${strings.serverOnline}$ver (${health.latencyMs}ms)"
                                         } else {
-                                            false to strings.serverOffline
+                                            val detail = health.version?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                                            false to "${strings.serverOffline}$detail"
                                         }
                                         checkingServer = false
                                     }

@@ -19,6 +19,16 @@ data class PlayerPlaybackState(
     val errorMessage: String? = null
 )
 
+data class SharedSubtitleStyle(
+    val scale: Double = 1.0,
+    val delaySec: Double = 0.0,
+    val verticalPos: Int = 95,
+    val isBold: Boolean = false,
+    val textColorHex: String = "#FFFFFFFF",
+    val outlineEnabled: Boolean = true,
+    val outlineColorHex: String = "#FF000000"
+)
+
 interface SharedPlayerController {
     fun play()
     fun pause()
@@ -27,7 +37,7 @@ interface SharedPlayerController {
     fun selectAudioTrack(trackId: Int)
     fun selectSubtitleTrack(trackId: Int)
     fun setAspectMode(mode: String)
-    fun setSubtitleStyle(scale: Double, delaySec: Double)
+    fun setSubtitleStyle(style: SharedSubtitleStyle)
     fun setVolume(percent: Double)
     fun setScreenBrightness(value: Double)
     fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?)

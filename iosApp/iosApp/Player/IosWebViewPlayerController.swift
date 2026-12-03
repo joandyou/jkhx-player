@@ -143,7 +143,15 @@ final class IosWebViewPlayerSession: NSObject, IosPlayerSessionHandle, WKNavigat
     func selectAudioTrack(trackId: Int32) {}
     func selectSubtitleTrack(trackId: Int32) {}
     func setAspectMode(mode: String) {}
-    func setSubtitleStyle(scale: Double, delaySec: Double) {}
+    func setSubtitleStyle(
+        scale: Double,
+        delaySec: Double,
+        verticalPos: Int32,
+        isBold: Bool,
+        textColorHex: String,
+        outlineEnabled: Bool,
+        outlineColorHex: String
+    ) {}
     func setVolume(percent: Double) {}
 
     func setScreenBrightness(value: Double) {

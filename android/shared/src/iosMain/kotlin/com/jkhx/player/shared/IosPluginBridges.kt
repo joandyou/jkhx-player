@@ -111,7 +111,15 @@ interface IosPlayerSessionHandle {
     fun selectAudioTrack(trackId: Int)
     fun selectSubtitleTrack(trackId: Int)
     fun setAspectMode(mode: String)
-    fun setSubtitleStyle(scale: Double, delaySec: Double)
+    fun setSubtitleStyle(
+        scale: Double,
+        delaySec: Double,
+        verticalPos: Int,
+        isBold: Boolean,
+        textColorHex: String,
+        outlineEnabled: Boolean,
+        outlineColorHex: String
+    )
     fun setVolume(percent: Double)
     fun setScreenBrightness(value: Double)
     fun updateNowPlaying(title: String, subtitle: String, artworkUrl: String?)

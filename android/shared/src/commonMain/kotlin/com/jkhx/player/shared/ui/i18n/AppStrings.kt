@@ -219,7 +219,25 @@ data class AppStrings(
     val liquidGlassTitle: String,
     val liquidGlassSubtitle: String,
     val googleOauthAdvanced: String,
-    val playerRotateScreen: String
+    val playerRotateScreen: String,
+
+    // Player Subtitle & TTS Panel
+    val playerSubTabSubtitles: String,
+    val playerSubTabSearch: String,
+    val playerSubTabStyleTts: String,
+    val playerSubLanguagesHeader: String,
+    val playerSubSearchPlaceholder: String,
+    val playerSubPosition: String,
+    val playerSubPositionHint: String,
+    val playerSubBold: String,
+    val playerSubTextColor: String,
+    val playerSubOutline: String,
+    val playerSubOutlineColor: String,
+    val playerSubResetStyle: String,
+    val playerTtsSection: String,
+    val playerTtsLanguage: String,
+    val playerTtsDucking: String,
+    val playerTtsRate: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -413,7 +431,24 @@ val VietnameseStrings = AppStrings(
     liquidGlassTitle = "Chế độ Kính lỏng (Liquid Glass)",
     liquidGlassSubtitle = "Thanh điều hướng nổi & bề mặt kính mờ viền gương",
     googleOauthAdvanced = "Cấu hình OAuth Client ID tuỳ chỉnh",
-    playerRotateScreen = "Xoay"
+    playerRotateScreen = "Xoay",
+
+    playerSubTabSubtitles = "Phụ đề",
+    playerSubTabSearch = "Tìm kiếm",
+    playerSubTabStyleTts = "Kiểu & TTS",
+    playerSubLanguagesHeader = "Ngôn ngữ",
+    playerSubSearchPlaceholder = "Từ khoá tìm phụ đề...",
+    playerSubPosition = "Vị trí phụ đề",
+    playerSubPositionHint = "Càng nhỏ càng đẩy lên cao (50–100)",
+    playerSubBold = "In đậm",
+    playerSubTextColor = "Màu chữ",
+    playerSubOutline = "Viền chữ",
+    playerSubOutlineColor = "Màu viền",
+    playerSubResetStyle = "Đặt lại mặc định",
+    playerTtsSection = "Thuyết minh AI (TTS)",
+    playerTtsLanguage = "Ngôn ngữ đọc",
+    playerTtsDucking = "Âm lượng phim nền",
+    playerTtsRate = "Tốc độ đọc"
 )
 
 val EnglishStrings = AppStrings(
@@ -607,7 +642,24 @@ val EnglishStrings = AppStrings(
     liquidGlassTitle = "Liquid Glass UI",
     liquidGlassSubtitle = "Floating glass pill navigation & frosted glass surfaces",
     googleOauthAdvanced = "Custom OAuth Client ID",
-    playerRotateScreen = "Rotate"
+    playerRotateScreen = "Rotate",
+
+    playerSubTabSubtitles = "Subtitles",
+    playerSubTabSearch = "Search",
+    playerSubTabStyleTts = "Style & TTS",
+    playerSubLanguagesHeader = "Languages",
+    playerSubSearchPlaceholder = "Subtitle search query...",
+    playerSubPosition = "Subtitle Position",
+    playerSubPositionHint = "Lower pushes higher up (50–100)",
+    playerSubBold = "Bold",
+    playerSubTextColor = "Text Color",
+    playerSubOutline = "Outline",
+    playerSubOutlineColor = "Outline Color",
+    playerSubResetStyle = "Reset Defaults",
+    playerTtsSection = "AI Voiceover (TTS)",
+    playerTtsLanguage = "Voice Language",
+    playerTtsDucking = "Background Volume",
+    playerTtsRate = "Speech Rate"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

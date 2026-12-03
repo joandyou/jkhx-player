@@ -5,7 +5,6 @@ import com.jkhx.player.core.network.createPlatformHttpClient
 import com.jkhx.player.core.network.currentTimeMillis
 import com.jkhx.player.core.network.encodeUrlComponent
 import io.ktor.client.HttpClient
-import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -18,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -246,8 +246,10 @@ class StremioBridgeClient(
 
     fun normalizeServerUrl(rawUrl: String): String {
         var url = rawUrl.trim()
-        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
-            url = "http://$url"
+        url = when {
+            url.startsWith("https://", ignoreCase = true) -> "https://" + url.substring(8)
+            url.startsWith("http://", ignoreCase = true) -> "http://" + url.substring(7)
+            else -> "http://$url"
         }
         return url.trimEnd('/')
     }
@@ -257,13 +259,11 @@ class StremioBridgeClient(
         val start = currentTimeMillis()
 
         try {
-            val response = client.get("$baseUrl/settings") {
-                timeout {
-                    connectTimeoutMillis = 3500
-                    requestTimeoutMillis = 3500
+            val response = withTimeout(8_000L) {
+                client.get("$baseUrl/settings") {
+                    header("User-Agent", "Stremio/4.4.168 (Android)")
+                    header("Accept", "application/json")
                 }
-                header("User-Agent", "Stremio/4.4.168 (Android)")
-                header("Accept", "application/json")
             }
             val latency = currentTimeMillis() - start
             if (response.status.isSuccess()) {
@@ -282,12 +282,10 @@ class StremioBridgeClient(
                     maxConnections = settings?.values?.btMaxConnections
                 )
             } else {
-                val statsResp = client.get("$baseUrl/stats.json") {
-                    timeout {
-                        connectTimeoutMillis = 3500
-                        requestTimeoutMillis = 3500
+                val statsResp = withTimeout(8_000L) {
+                    client.get("$baseUrl/stats.json") {
+                        header("User-Agent", "Stremio/4.4.168 (Android)")
                     }
-                    header("User-Agent", "Stremio/4.4.168 (Android)")
                 }
                 if (statsResp.status.isSuccess()) {
                     StremioServerHealth(
@@ -296,11 +294,11 @@ class StremioBridgeClient(
                         version = "v0.1.8"
                     )
                 } else {
-                    StremioServerHealth(isOnline = false)
+                    StremioServerHealth(isOnline = false, version = "HTTP ${statsResp.status.value}")
                 }
             }
-        } catch (_: Exception) {
-            StremioServerHealth(isOnline = false)
+        } catch (e: Exception) {
+            StremioServerHealth(isOnline = false, version = e.message?.take(60))
         }
     }
 
@@ -310,13 +308,11 @@ class StremioBridgeClient(
         val endpoint = "$baseUrl/$cleanHash/stats.json"
 
         try {
-            val response = client.get(endpoint) {
-                timeout {
-                    connectTimeoutMillis = 2500
-                    requestTimeoutMillis = 2500
+            val response = withTimeout(8_000L) {
+                client.get(endpoint) {
+                    header("User-Agent", "Stremio/4.4.168 (Android)")
+                    header("Accept", "application/json")
                 }
-                header("User-Agent", "Stremio/4.4.168 (Android)")
-                header("Accept", "application/json")
             }
             if (!response.status.isSuccess()) return@withContext null
             val body = response.bodyAsText()
@@ -391,13 +387,11 @@ class StremioBridgeClient(
         val baseUrl = normalizeServerUrl(rawServerUrl)
         try {
             val start = currentTimeMillis()
-            val resp = client.get("$baseUrl/echo") {
-                timeout {
-                    connectTimeoutMillis = 3500
-                    requestTimeoutMillis = 3500
-                }
-                if (!authHeader.isNullOrBlank()) {
-                    header("Authorization", authHeader)
+            val resp = withTimeout(8_000L) {
+                client.get("$baseUrl/echo") {
+                    if (!authHeader.isNullOrBlank()) {
+                        header("Authorization", authHeader)
+                    }
                 }
             }
             val latency = currentTimeMillis() - start
@@ -407,10 +401,10 @@ class StremioBridgeClient(
             } else if (resp.status.value == 401) {
                 StremioServerHealth(isOnline = false, version = "Auth 401")
             } else {
-                StremioServerHealth(isOnline = false)
+                StremioServerHealth(isOnline = false, version = "HTTP ${resp.status.value}")
             }
-        } catch (_: Exception) {
-            StremioServerHealth(isOnline = false)
+        } catch (e: Exception) {
+            StremioServerHealth(isOnline = false, version = e.message?.take(60))
         }
     }
 
@@ -424,17 +418,15 @@ class StremioBridgeClient(
         val payload = """{"action":"get","hash":"$cleanHash"}"""
 
         try {
-            val resp = client.post("$baseUrl/torrents") {
-                timeout {
-                    connectTimeoutMillis = 3000
-                    requestTimeoutMillis = 3000
+            val resp = withTimeout(8_000L) {
+                client.post("$baseUrl/torrents") {
+                    header("Accept", "application/json")
+                    if (!authHeader.isNullOrBlank()) {
+                        header("Authorization", authHeader)
+                    }
+                    contentType(ContentType.Application.Json)
+                    setBody(payload)
                 }
-                header("Accept", "application/json")
-                if (!authHeader.isNullOrBlank()) {
-                    header("Authorization", authHeader)
-                }
-                contentType(ContentType.Application.Json)
-                setBody(payload)
             }
             if (!resp.status.isSuccess()) return@withContext null
             val text = resp.bodyAsText()

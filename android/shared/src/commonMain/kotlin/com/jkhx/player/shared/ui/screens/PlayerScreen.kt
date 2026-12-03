@@ -4,9 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +35,6 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.VolumeUp
@@ -46,7 +43,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,11 +81,13 @@ import com.jkhx.player.shared.player.PlatformPlayerSurface
 import com.jkhx.player.shared.player.PlayerPlaybackState
 import com.jkhx.player.shared.player.PlayerTrack
 import com.jkhx.player.shared.player.SharedPlayerController
+import com.jkhx.player.shared.player.SharedSubtitleStyle
 import com.jkhx.player.shared.settings.SettingsStore
 import com.jkhx.player.shared.subtitle.RemoteSubtitleItem
 import com.jkhx.player.shared.subtitle.SharedSrtParser
 import com.jkhx.player.shared.subtitle.SubtitleCue
 import com.jkhx.player.shared.tts.PlatformTts
+import com.jkhx.player.shared.ui.components.PlayerSubtitlePanel
 import com.jkhx.player.shared.ui.components.glass.jkhxPlayerGlass
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
@@ -100,8 +98,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val KEY_PLAYER_ASPECT = "jkhx_player_aspect_mode"
-private const val KEY_PLAYER_SUB_SCALE_X10 = "jkhx_player_sub_scale_x10"
-private const val KEY_PLAYER_SUB_DELAY_X10 = "jkhx_player_sub_delay_x10"
 
 private enum class GestureAxis { NONE, HORIZONTAL, VERTICAL_LEFT, VERTICAL_RIGHT }
 
@@ -139,12 +135,7 @@ fun PlayerScreen(
     var aspectMode by remember {
         mutableStateOf(SettingsStore.getString(KEY_PLAYER_ASPECT, "fit").ifBlank { "fit" })
     }
-    var subScale by remember {
-        mutableStateOf((SettingsStore.getInt(KEY_PLAYER_SUB_SCALE_X10, 10).coerceIn(6, 18)) / 10.0)
-    }
-    var subDelaySec by remember {
-        mutableStateOf((SettingsStore.getInt(KEY_PLAYER_SUB_DELAY_X10, 0).coerceIn(-50, 50)) / 10.0)
-    }
+    var subtitleStyle by remember { mutableStateOf(container.getSubtitleStyle()) }
     var volumePercent by remember { mutableStateOf(100.0) }
     var brightness by remember { mutableStateOf(0.5) }
 
@@ -153,14 +144,19 @@ fun PlayerScreen(
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showAudioDialog by remember { mutableStateOf(false) }
     var showSubDialog by remember { mutableStateOf(false) }
-    var showOnlineSubDialog by remember { mutableStateOf(false) }
     var isLandscapeMode by remember { mutableStateOf(true) }
     var hudLabel by remember { mutableStateOf<String?>(null) }
 
     // AI Subtitles & Voiceover state
     var activeCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
     var voiceoverEnabled by remember { mutableStateOf(false) }
+    var voiceoverLanguage by remember { mutableStateOf(container.getVoiceoverLanguage()) }
+    var voiceoverDuckingPercent by remember { mutableStateOf(container.getVoiceoverDuckingPercent()) }
+    var voiceoverRate by remember { mutableStateOf(container.getVoiceoverRate()) }
     var lastSpokenCueIndex by remember { mutableStateOf(-1) }
+    var subSearchQuery by remember(detail.slug) {
+        mutableStateOf(detail.originName?.takeIf { it.isNotBlank() } ?: detail.name)
+    }
     var searchingSubtitles by remember { mutableStateOf(false) }
     var remoteSubtitles by remember { mutableStateOf<List<RemoteSubtitleItem>>(emptyList()) }
     var translatingStatus by remember { mutableStateOf<String?>(null) }
@@ -222,7 +218,7 @@ fun PlayerScreen(
     DisposableEffect(Unit) {
         PlatformOrientation.setLock(ScreenOrientationLock.LANDSCAPE)
         PlatformTts.setSpeakingCallback { isSpeaking ->
-            val targetVol = if (isSpeaking) (volumePercent * 0.30).coerceAtLeast(10.0) else volumePercent
+            val targetVol = if (isSpeaking) (volumePercent * (voiceoverDuckingPercent / 100.0)).coerceAtLeast(10.0) else volumePercent
             latestController?.setVolume(targetVol)
         }
         onDispose {
@@ -248,11 +244,10 @@ fun PlayerScreen(
         val cue = activeCues.firstOrNull { pos in it.startMs..it.endMs }
         if (cue != null && cue.index != lastSpokenCueIndex) {
             lastSpokenCueIndex = cue.index
-            val ttsLang = if (container.language.value.code == "vi") "vi-VN" else "en-US"
             PlatformTts.speak(
                 text = cue.text.replace('\n', ' '),
-                language = ttsLang,
-                rate = container.getVoiceoverRate()
+                language = voiceoverLanguage,
+                rate = voiceoverRate
             )
         }
     }
@@ -297,7 +292,7 @@ fun PlayerScreen(
                     ctrl.setSpeed(playbackSpeed)
                     ctrl.setAspectMode(aspectMode)
                     ctrl.setVolume(volumePercent)
-                    ctrl.setSubtitleStyle(subScale, subDelaySec)
+                    ctrl.setSubtitleStyle(subtitleStyle)
                     ctrl.updateNowPlaying(
                         title = detail.name,
                         subtitle = episode.name,
@@ -607,76 +602,117 @@ fun PlayerScreen(
                 }
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(dimens.space4),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = { showSpeedDialog = true }) {
-                        Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("${playbackSpeed}x", color = Color.White, maxLines = 1)
+                    IconButton(
+                        onClick = { showSpeedDialog = true },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Speed,
+                            contentDescription = strings.playerSpeed,
+                            tint = if (playbackSpeed != 1.0) MaterialTheme.colorScheme.primary else Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
-                    TextButton(onClick = {
-                        val modes = listOf("fit", "fill", "16:9", "4:3")
-                        val next = modes[(modes.indexOf(aspectMode) + 1) % modes.size]
-                        aspectMode = next
-                        SettingsStore.putString(KEY_PLAYER_ASPECT, next)
-                        controller?.setAspectMode(next)
-                    }) {
-                        Icon(Icons.Default.AspectRatio, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        val label = when (aspectMode) {
-                            "fill" -> strings.playerAspectFill
-                            "16:9" -> "16:9"
-                            "4:3" -> "4:3"
-                            else -> strings.playerAspectFit
-                        }
-                        Text(label, color = Color.White, maxLines = 1)
+                    IconButton(
+                        onClick = {
+                            val modes = listOf("fit", "fill", "16:9", "4:3")
+                            val next = modes[(modes.indexOf(aspectMode) + 1) % modes.size]
+                            aspectMode = next
+                            SettingsStore.putString(KEY_PLAYER_ASPECT, next)
+                            controller?.setAspectMode(next)
+                            hudLabel = when (next) {
+                                "fill" -> strings.playerAspectFill
+                                "16:9" -> "16:9"
+                                "4:3" -> "4:3"
+                                else -> strings.playerAspectFit
+                            }
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.AspectRatio,
+                            contentDescription = strings.playerAspectFit,
+                            tint = if (aspectMode != "fit") MaterialTheme.colorScheme.primary else Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                     if (audioTracks.isNotEmpty()) {
-                        TextButton(onClick = { showAudioDialog = true }) {
-                            Icon(Icons.Default.Audiotrack, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(strings.playerAudio, color = Color.White, maxLines = 1)
+                        IconButton(
+                            onClick = { showAudioDialog = true },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Audiotrack,
+                                contentDescription = strings.playerAudio,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
-                    TextButton(onClick = { showSubDialog = true }) {
-                        Icon(Icons.Default.Subtitles, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.playerSubtitles, color = Color.White, maxLines = 1)
+                    IconButton(
+                        onClick = {
+                            showSubDialog = true
+                            if (remoteSubtitles.isEmpty() && !searchingSubtitles) {
+                                scope.launch {
+                                    searchingSubtitles = true
+                                    subtitleError = null
+                                    remoteSubtitles = container.subtitleService.searchSubtitles(
+                                        detail = detail,
+                                        episode = episode,
+                                        openSubtitlesApiKey = container.getOpenSubtitlesApiKey(),
+                                        subdlApiKey = container.getSubdlApiKey(),
+                                        customQuery = subSearchQuery
+                                    )
+                                    searchingSubtitles = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Subtitles,
+                            contentDescription = strings.playerSubtitles,
+                            tint = if (subtitleTracks.any { it.isSelected } || activeCues.isNotEmpty()) MaterialTheme.colorScheme.primary else Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
-                    TextButton(onClick = {
-                        voiceoverEnabled = !voiceoverEnabled
-                        if (!voiceoverEnabled) {
-                            PlatformTts.stop()
-                        } else {
-                            lastSpokenCueIndex = -1
-                        }
-                    }) {
+                    IconButton(
+                        onClick = {
+                            voiceoverEnabled = !voiceoverEnabled
+                            if (!voiceoverEnabled) {
+                                PlatformTts.stop()
+                            } else {
+                                lastSpokenCueIndex = -1
+                            }
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
                         Icon(
                             Icons.Default.RecordVoiceOver,
-                            contentDescription = null,
+                            contentDescription = strings.playerVoiceoverOn,
                             tint = if (voiceoverEnabled) MaterialTheme.colorScheme.primary else Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (voiceoverEnabled) strings.playerVoiceoverOn else strings.playerVoiceoverOff,
-                            color = if (voiceoverEnabled) MaterialTheme.colorScheme.primary else Color.White,
-                            maxLines = 1
+                            modifier = Modifier.size(22.dp)
                         )
                     }
-                    TextButton(onClick = {
-                        isLandscapeMode = !isLandscapeMode
-                        PlatformOrientation.setLock(
-                            if (isLandscapeMode) ScreenOrientationLock.LANDSCAPE else ScreenOrientationLock.PORTRAIT
+                    IconButton(
+                        onClick = {
+                            isLandscapeMode = !isLandscapeMode
+                            PlatformOrientation.setLock(
+                                if (isLandscapeMode) ScreenOrientationLock.LANDSCAPE else ScreenOrientationLock.PORTRAIT
+                            )
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.ScreenRotation,
+                            contentDescription = strings.playerRotateScreen,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
                         )
-                    }) {
-                        Icon(Icons.Default.ScreenRotation, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.playerRotateScreen, color = Color.White, maxLines = 1)
                     }
                 }
             }
@@ -814,241 +850,117 @@ fun PlayerScreen(
         )
     }
 
-    if (showSubDialog) {
-        AlertDialog(
-            onDismissRequest = { showSubDialog = false },
-            title = { Text(strings.playerSubtitles) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (subtitleTracks.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    controller?.selectSubtitleTrack(0)
-                                    showSubDialog = false
-                                }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = subtitleTracks.none { it.isSelected }, onClick = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.playerSubtitlesOff)
-                        }
-                        subtitleTracks.forEach { track ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        controller?.selectSubtitleTrack(track.id)
-                                        showSubDialog = false
-                                    }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(selected = track.isSelected, onClick = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(track.title)
-                            }
-                        }
-                        HorizontalDivider()
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(strings.playerSubScale, style = MaterialTheme.typography.bodyMedium)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = {
-                                val next = ((subScale * 10).roundToInt() - 1).coerceIn(6, 18)
-                                subScale = next / 10.0
-                                SettingsStore.putInt(KEY_PLAYER_SUB_SCALE_X10, next)
-                                controller?.setSubtitleStyle(subScale, subDelaySec)
-                            }) { Text("-") }
-                            Text("${subScale}x", style = MaterialTheme.typography.labelLarge)
-                            TextButton(onClick = {
-                                val next = ((subScale * 10).roundToInt() + 1).coerceIn(6, 18)
-                                subScale = next / 10.0
-                                SettingsStore.putInt(KEY_PLAYER_SUB_SCALE_X10, next)
-                                controller?.setSubtitleStyle(subScale, subDelaySec)
-                            }) { Text("+") }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(strings.playerSubDelay, style = MaterialTheme.typography.bodyMedium)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = {
-                                val next = ((subDelaySec * 10).roundToInt() - 5).coerceIn(-50, 50)
-                                subDelaySec = next / 10.0
-                                SettingsStore.putInt(KEY_PLAYER_SUB_DELAY_X10, next)
-                                controller?.setSubtitleStyle(subScale, subDelaySec)
-                            }) { Text("-0.5s") }
-                            Text("${subDelaySec}s", style = MaterialTheme.typography.labelLarge)
-                            TextButton(onClick = {
-                                val next = ((subDelaySec * 10).roundToInt() + 5).coerceIn(-50, 50)
-                                subDelaySec = next / 10.0
-                                SettingsStore.putInt(KEY_PLAYER_SUB_DELAY_X10, next)
-                                controller?.setSubtitleStyle(subScale, subDelaySec)
-                            }) { Text("+0.5s") }
-                        }
-                    }
-
-                    HorizontalDivider()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                showSubDialog = false
-                                showOnlineSubDialog = true
-                                scope.launch {
-                                    searchingSubtitles = true
-                                    subtitleError = null
-                                    remoteSubtitles = container.subtitleService.searchSubtitles(
-                                        detail = detail,
-                                        episode = episode,
-                                        openSubtitlesApiKey = container.getOpenSubtitlesApiKey(),
-                                        subdlApiKey = container.getSubdlApiKey()
-                                    )
-                                    searchingSubtitles = false
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(strings.playerSearchSubtitles, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-
-                    if (activeCues.isNotEmpty() && container.getGeminiApiKey().isNotBlank()) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    subtitleError = null
-                                    runCatching {
-                                        val translated = container.subtitleService.translateCuesWithGemini(
-                                            cues = activeCues,
-                                            targetLanguageName = if (container.language.value.code == "vi") "Vietnamese" else "English",
-                                            apiKey = container.getGeminiApiKey(),
-                                            model = container.getGeminiModel()
-                                        ) { done, total ->
-                                            translatingStatus = "${strings.playerTranslatingProgress}: $done/$total"
-                                        }
-                                        val srt = SharedSrtParser.formatSrt(translated)
-                                        val path = container.subtitleService.saveSubtitleToCache(
-                                            "gemini_${detail.slug}_${episode.id}.srt",
-                                            srt
-                                        )
-                                        activeCues = translated
-                                        lastSpokenCueIndex = -1
-                                        controller?.addExternalSubtitle(path, "Gemini AI")
-                                    }.onFailure { err ->
-                                        subtitleError = err.message
-                                    }
-                                    translatingStatus = null
-                                }
-                            },
-                            enabled = translatingStatus == null,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(translatingStatus ?: strings.playerTranslateGemini)
-                        }
-                    }
-
-                    subtitleError?.let { err ->
-                        Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
+    PlayerSubtitlePanel(
+        visible = showSubDialog,
+        onDismiss = { showSubDialog = false },
+        subtitleTracks = subtitleTracks,
+        remoteSubtitles = remoteSubtitles,
+        searchingSubtitles = searchingSubtitles,
+        searchQuery = subSearchQuery,
+        onSearchQueryChange = { subSearchQuery = it },
+        onSearchOnline = {
+            scope.launch {
+                searchingSubtitles = true
+                subtitleError = null
+                remoteSubtitles = container.subtitleService.searchSubtitles(
+                    detail = detail,
+                    episode = episode,
+                    openSubtitlesApiKey = container.getOpenSubtitlesApiKey(),
+                    subdlApiKey = container.getSubdlApiKey(),
+                    customQuery = subSearchQuery
+                )
+                searchingSubtitles = false
+            }
+        },
+        onSelectStreamTrack = { trackId ->
+            controller?.selectSubtitleTrack(trackId)
+        },
+        onSelectRemoteSubtitle = { item ->
+            scope.launch {
+                runCatching {
+                    val raw = container.subtitleService.downloadSubtitleText(
+                        item = item,
+                        openSubtitlesApiKey = container.getOpenSubtitlesApiKey()
+                    )
+                    val cues = SharedSrtParser.parse(raw)
+                    val srt = if (cues.isNotEmpty()) SharedSrtParser.formatSrt(cues) else raw
+                    val path = container.subtitleService.saveSubtitleToCache(
+                        "sub_${item.id}.srt",
+                        srt
+                    )
+                    activeCues = cues
+                    lastSpokenCueIndex = -1
+                    controller?.addExternalSubtitle(path, "${item.providerName} (${item.language})")
+                }.onFailure { err ->
+                    subtitleError = err.message
                 }
-            },
-            confirmButton = { TextButton(onClick = { showSubDialog = false }) { Text(strings.close) } }
-        )
-    }
-
-    if (showOnlineSubDialog) {
-        AlertDialog(
-            onDismissRequest = { showOnlineSubDialog = false },
-            title = { Text(strings.playerSearchSubtitles) },
-            text = {
-                when {
-                    searchingSubtitles -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text(strings.loading)
-                        }
+            }
+        },
+        canTranslateGemini = activeCues.isNotEmpty() && container.getGeminiApiKey().isNotBlank(),
+        translatingStatus = translatingStatus,
+        onTranslateGemini = {
+            scope.launch {
+                subtitleError = null
+                runCatching {
+                    val translated = container.subtitleService.translateCuesWithGemini(
+                        cues = activeCues,
+                        targetLanguageName = if (container.language.value.code == "vi") "Vietnamese" else "English",
+                        apiKey = container.getGeminiApiKey(),
+                        model = container.getGeminiModel()
+                    ) { done, total ->
+                        translatingStatus = "${strings.playerTranslatingProgress}: $done/$total"
                     }
-                    remoteSubtitles.isEmpty() -> {
-                        Text(strings.playerNoSubtitlesFound)
-                    }
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.6f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(remoteSubtitles, key = { it.id }) { item ->
-                                Surface(
-                                    shape = ShapeTokens.SmallPill,
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(ShapeTokens.SmallPill)
-                                        .clickable {
-                                            showOnlineSubDialog = false
-                                            scope.launch {
-                                                runCatching {
-                                                    val raw = container.subtitleService.downloadSubtitleText(
-                                                        item = item,
-                                                        openSubtitlesApiKey = container.getOpenSubtitlesApiKey()
-                                                    )
-                                                    val cues = SharedSrtParser.parse(raw)
-                                                    val srt = if (cues.isNotEmpty()) SharedSrtParser.formatSrt(cues) else raw
-                                                    val path = container.subtitleService.saveSubtitleToCache(
-                                                        "sub_${item.id}.srt",
-                                                        srt
-                                                    )
-                                                    activeCues = cues
-                                                    lastSpokenCueIndex = -1
-                                                    controller?.addExternalSubtitle(path, "${item.providerName} (${item.language})")
-                                                }.onFailure { err ->
-                                                    subtitleError = err.message
-                                                }
-                                            }
-                                        }
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(
-                                            text = "${item.providerName} • ${item.language.uppercase()}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = item.title,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    val srt = SharedSrtParser.formatSrt(translated)
+                    val path = container.subtitleService.saveSubtitleToCache(
+                        "gemini_${detail.slug}_${episode.id}.srt",
+                        srt
+                    )
+                    activeCues = translated
+                    lastSpokenCueIndex = -1
+                    controller?.addExternalSubtitle(path, "Gemini AI")
+                }.onFailure { err ->
+                    subtitleError = err.message
                 }
-            },
-            confirmButton = { TextButton(onClick = { showOnlineSubDialog = false }) { Text(strings.close) } }
-        )
-    }
+                translatingStatus = null
+            }
+        },
+        subtitleStyle = subtitleStyle,
+        onStyleChange = { updated ->
+            subtitleStyle = updated
+            container.setSubtitleStyle(updated)
+            controller?.setSubtitleStyle(updated)
+        },
+        onResetStyle = {
+            val defaults = container.resetSubtitleStyle()
+            subtitleStyle = defaults
+            controller?.setSubtitleStyle(defaults)
+        },
+        voiceoverEnabled = voiceoverEnabled,
+        onVoiceoverToggle = { enabled ->
+            voiceoverEnabled = enabled
+            if (!enabled) {
+                PlatformTts.stop()
+            } else {
+                lastSpokenCueIndex = -1
+            }
+        },
+        voiceoverLanguage = voiceoverLanguage,
+        onVoiceoverLanguageChange = { lang ->
+            voiceoverLanguage = lang
+            container.setVoiceoverLanguage(lang)
+        },
+        voiceoverDuckingPercent = voiceoverDuckingPercent,
+        onVoiceoverDuckingChange = { pct ->
+            voiceoverDuckingPercent = pct
+            container.setVoiceoverDuckingPercent(pct)
+        },
+        voiceoverRate = voiceoverRate,
+        onVoiceoverRateChange = { rate ->
+            voiceoverRate = rate
+            container.setVoiceoverRate(rate)
+        },
+        subtitleError = subtitleError
+    )
 }
 
 private fun formatDurationMs(ms: Long): String {

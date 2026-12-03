@@ -42,16 +42,17 @@ class SharedSubtitleService(
         detail: MovieDetail,
         episode: EpisodeData,
         openSubtitlesApiKey: String,
-        subdlApiKey: String
+        subdlApiKey: String,
+        customQuery: String? = null
     ): List<RemoteSubtitleItem> = withContext(Dispatchers.IO) {
         coroutineScope {
             val stremioTask = async { searchStremioSubtitles(detail, episode) }
             val osTask = async {
-                if (openSubtitlesApiKey.isNotBlank()) searchOpenSubtitles(detail, episode, openSubtitlesApiKey.trim())
+                if (openSubtitlesApiKey.isNotBlank()) searchOpenSubtitles(detail, episode, openSubtitlesApiKey.trim(), customQuery)
                 else emptyList()
             }
             val subdlTask = async {
-                if (subdlApiKey.isNotBlank()) searchSubdl(detail, episode, subdlApiKey.trim())
+                if (subdlApiKey.isNotBlank()) searchSubdl(detail, episode, subdlApiKey.trim(), customQuery)
                 else emptyList()
             }
             (stremioTask.await() + osTask.await() + subdlTask.await())
@@ -101,10 +102,16 @@ class SharedSubtitleService(
     private suspend fun searchOpenSubtitles(
         detail: MovieDetail,
         episode: EpisodeData,
-        apiKey: String
+        apiKey: String,
+        customQuery: String? = null
     ): List<RemoteSubtitleItem> = runCatching {
-        val query = encodeUrlComponent(detail.originName?.takeIf { it.isNotBlank() } ?: detail.name)
-        val imdbParam = detail.imdbId?.removePrefix("tt")?.takeIf { it.isNotBlank() }?.let { "&imdb_id=$it" }.orEmpty()
+        val rawQuery = customQuery?.trim()?.takeIf { it.isNotBlank() }
+            ?: detail.originName?.takeIf { it.isNotBlank() }
+            ?: detail.name
+        val query = encodeUrlComponent(rawQuery)
+        val imdbParam = if (customQuery.isNullOrBlank()) {
+            detail.imdbId?.removePrefix("tt")?.takeIf { it.isNotBlank() }?.let { "&imdb_id=$it" }.orEmpty()
+        } else ""
         val url = "https://api.opensubtitles.com/api/v1/subtitles?query=$query$imdbParam&languages=vi,en"
         val resp = httpClient.get(url) {
             header("Api-Key", apiKey)
@@ -136,10 +143,16 @@ class SharedSubtitleService(
     private suspend fun searchSubdl(
         detail: MovieDetail,
         episode: EpisodeData,
-        apiKey: String
+        apiKey: String,
+        customQuery: String? = null
     ): List<RemoteSubtitleItem> = runCatching {
-        val query = encodeUrlComponent(detail.originName?.takeIf { it.isNotBlank() } ?: detail.name)
-        val imdbParam = detail.imdbId?.takeIf { it.isNotBlank() }?.let { "&imdb_id=$it" }.orEmpty()
+        val rawQuery = customQuery?.trim()?.takeIf { it.isNotBlank() }
+            ?: detail.originName?.takeIf { it.isNotBlank() }
+            ?: detail.name
+        val query = encodeUrlComponent(rawQuery)
+        val imdbParam = if (customQuery.isNullOrBlank()) {
+            detail.imdbId?.takeIf { it.isNotBlank() }?.let { "&imdb_id=$it" }.orEmpty()
+        } else ""
         val url = "https://api.subdl.com/api/v1/subtitles?api_key=${encodeUrlComponent(apiKey)}&film_name=$query$imdbParam&languages=VI,EN"
         val resp = httpClient.get(url) {
             header("Accept", "application/json")
