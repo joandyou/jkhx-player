@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import JkhxShared
 
-private struct ComposeDiagnosticsView: UIViewControllerRepresentable {
+private struct ComposeRootView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0-alpha.0"
         return MainViewControllerKt.MainViewController(
@@ -48,7 +48,7 @@ private struct ComposeDiagnosticsView: UIViewControllerRepresentable {
 
 struct ContentView: View {
     var body: some View {
-        ComposeDiagnosticsView()
+        ComposeRootView()
             .ignoresSafeArea(.all)
     }
 }

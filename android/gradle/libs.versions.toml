@@ -14,6 +14,7 @@ sqliteBundled = "2.5.0"
 ktor = "3.0.3"
 coroutines = "1.9.0"
 coil = "2.7.0"
+coil3 = "3.0.4"
 kotlinxSerialization = "1.7.3"
 ksp = "2.1.10-1.0.31"
 playServicesAuth = "21.2.0"
@@ -67,6 +68,9 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 coil-svg = { group = "io.coil-kt", name = "coil-svg", version.ref = "coil" }
+coil3-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil3" }
+coil3-network-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version.ref = "coil3" }
+coil3-svg = { group = "io.coil-kt.coil3", name = "coil-svg", version.ref = "coil3" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
 jsch = { group = "com.github.mwiede", name = "jsch", version.ref = "jsch" }

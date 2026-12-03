@@ -3,14 +3,14 @@ package com.jkhx.player.shared
 import androidx.compose.ui.window.ComposeUIViewController
 import com.jkhx.player.shared.logging.JkhxLogger
 import com.jkhx.player.shared.logging.LogPlatform
-import com.jkhx.player.shared.ui.Phase0DiagnosticsApp
+import com.jkhx.player.shared.ui.JkhxApp
 import platform.UIKit.UIViewController
 
 fun MainViewController(
     appVersion: String,
     onShareLogs: (String) -> Unit
 ): UIViewController = ComposeUIViewController {
-    Phase0DiagnosticsApp(
+    JkhxApp(
         appVersion = appVersion,
         onShareLogs = onShareLogs
     )
