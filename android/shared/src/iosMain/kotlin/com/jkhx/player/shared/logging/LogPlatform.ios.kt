@@ -17,6 +17,7 @@ import platform.Foundation.NSFileHandle
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileSize
 import platform.Foundation.NSLocale
+import platform.Foundation.NSLock
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
@@ -128,17 +129,25 @@ actual object LogPlatform {
         }
     }
 
+    private val udpLock = NSLock()
+    private var persistentUdpSocket: Int = -1
+
     actual fun sendLanUdpLog(host: String, port: Int, payload: String): Boolean {
         val trimmed = host.trim()
         if (trimmed.isEmpty() || port !in 1..65535) return false
         val ipv4Addr = parseIpv4NetworkOrder(trimmed) ?: return false
-        val bytes = payload.encodeToByteArray()
+        val normalizedPayload = if (payload.endsWith("\n")) payload else "$payload\n"
+        val bytes = normalizedPayload.encodeToByteArray()
         if (bytes.isEmpty()) return true
 
-        val sock = socket(AF_INET, SOCK_DGRAM, 0)
-        if (sock < 0) return false
-
+        udpLock.lock()
         return try {
+            if (persistentUdpSocket < 0) {
+                persistentUdpSocket = socket(AF_INET, SOCK_DGRAM, 0)
+            }
+            val sock = persistentUdpSocket
+            if (sock < 0) return false
+
             memScoped {
                 val addr = alloc<sockaddr_in>()
                 addr.sin_len = sizeOf<sockaddr_in>().convert()
@@ -155,11 +164,17 @@ actual object LogPlatform {
                         addr.ptr.reinterpret<sockaddr>(),
                         sizeOf<sockaddr_in>().convert()
                     )
-                    sent >= 0
+                    if (sent < 0) {
+                        close(sock)
+                        persistentUdpSocket = -1
+                        false
+                    } else {
+                        true
+                    }
                 }
             }
         } finally {
-            close(sock)
+            udpLock.unlock()
         }
     }
 

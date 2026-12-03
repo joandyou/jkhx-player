@@ -102,7 +102,7 @@ fun Phase0DiagnosticsApp(
         ) {
             Column {
                 Text(
-                    text = "JKHX Player iOS — Phase 1",
+                    text = "JKHX Player iOS — Phase 2",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -166,7 +166,7 @@ fun Phase0DiagnosticsApp(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Phase 1 Core Self-Test",
+                            text = "Phase 1 & 2 Core Self-Test",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )

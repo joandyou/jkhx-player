@@ -13,11 +13,13 @@ struct iOSApp: App {
             .path
 
         CrashBridge.install(crashLogPath: crashPath)
+        Plugin_runtimeIosQuickJsRegistry.shared.driver = IosQuickJsDriverImpl.shared
+        Plugin_runtimeIosQuickJsRegistry.shared.webviewSniffer = IosHeadlessWebViewSniffer.shared
 
         MainViewControllerKt.logFromSwift(
             level: "INFO",
             tag: "App",
-            message: "iOSApp initialized; crash handler registered at \(crashPath)"
+            message: "iOSApp initialized; crash handler & QuickJS/Sniffer bridges registered"
         )
     }
 

@@ -12,6 +12,13 @@
 		A10000000000000000000003 /* CrashBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* CrashBridge.swift */; };
 		A10000000000000000000004 /* JkhxSignalHandler.c in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* JkhxSignalHandler.c */; };
 		A10000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Assets.xcassets */; };
+		B10000000000000000000001 /* JkhxQuickJsBridge.c in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* JkhxQuickJsBridge.c */; };
+		B10000000000000000000002 /* IosQuickJsDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000002 /* IosQuickJsDriver.swift */; };
+		B10000000000000000000003 /* IosHeadlessWebViewSniffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000003 /* IosHeadlessWebViewSniffer.swift */; };
+		B10000000000000000000004 /* quickjs.c in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000004 /* quickjs.c */; };
+		B10000000000000000000005 /* libregexp.c in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000005 /* libregexp.c */; };
+		B10000000000000000000006 /* libunicode.c in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000006 /* libunicode.c */; };
+		B10000000000000000000007 /* dtoa.c in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000007 /* dtoa.c */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -25,6 +32,14 @@
 		A20000000000000000000008 /* iosApp-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "iosApp-Bridging-Header.h"; sourceTree = "<group>"; };
 		A20000000000000000000009 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000010 /* JKHXPlayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JKHXPlayer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000000000000000000001 /* JkhxQuickJsBridge.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = JkhxQuickJsBridge.c; sourceTree = "<group>"; };
+		B20000000000000000000002 /* IosQuickJsDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosQuickJsDriver.swift; sourceTree = "<group>"; };
+		B20000000000000000000003 /* IosHeadlessWebViewSniffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosHeadlessWebViewSniffer.swift; sourceTree = "<group>"; };
+		B20000000000000000000004 /* quickjs.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = quickjs.c; path = "../../../android/plugin/runtime/src/main/cpp/quickjs/quickjs.c"; sourceTree = "<group>"; };
+		B20000000000000000000005 /* libregexp.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = libregexp.c; path = "../../../android/plugin/runtime/src/main/cpp/quickjs/libregexp.c"; sourceTree = "<group>"; };
+		B20000000000000000000006 /* libunicode.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = libunicode.c; path = "../../../android/plugin/runtime/src/main/cpp/quickjs/libunicode.c"; sourceTree = "<group>"; };
+		B20000000000000000000007 /* dtoa.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = dtoa.c; path = "../../../android/plugin/runtime/src/main/cpp/quickjs/dtoa.c"; sourceTree = "<group>"; };
+		B20000000000000000000008 /* JkhxQuickJsBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JkhxQuickJsBridge.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,6 +71,8 @@
 				A20000000000000000000005 /* Assets.xcassets */,
 				A20000000000000000000006 /* Info.plist */,
 				A30000000000000000000003 /* CrashHandler */,
+				B30000000000000000000001 /* QuickJS */,
+				B30000000000000000000002 /* Sniffer */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
@@ -68,6 +85,28 @@
 				A20000000000000000000003 /* CrashBridge.swift */,
 			);
 			path = CrashHandler;
+			sourceTree = "<group>";
+		};
+		B30000000000000000000001 /* QuickJS */ = {
+			isa = PBXGroup;
+			children = (
+				B20000000000000000000008 /* JkhxQuickJsBridge.h */,
+				B20000000000000000000001 /* JkhxQuickJsBridge.c */,
+				B20000000000000000000002 /* IosQuickJsDriver.swift */,
+				B20000000000000000000004 /* quickjs.c */,
+				B20000000000000000000005 /* libregexp.c */,
+				B20000000000000000000006 /* libunicode.c */,
+				B20000000000000000000007 /* dtoa.c */,
+			);
+			path = QuickJS;
+			sourceTree = "<group>";
+		};
+		B30000000000000000000002 /* Sniffer */ = {
+			isa = PBXGroup;
+			children = (
+				B20000000000000000000003 /* IosHeadlessWebViewSniffer.swift */,
+			);
+			path = Sniffer;
 			sourceTree = "<group>";
 		};
 		A30000000000000000000004 /* Configuration */ = {
@@ -182,6 +221,13 @@
 				A10000000000000000000002 /* ContentView.swift in Sources */,
 				A10000000000000000000003 /* CrashBridge.swift in Sources */,
 				A10000000000000000000004 /* JkhxSignalHandler.c in Sources */,
+				B10000000000000000000001 /* JkhxQuickJsBridge.c in Sources */,
+				B10000000000000000000002 /* IosQuickJsDriver.swift in Sources */,
+				B10000000000000000000003 /* IosHeadlessWebViewSniffer.swift in Sources */,
+				B10000000000000000000004 /* quickjs.c in Sources */,
+				B10000000000000000000005 /* libregexp.c in Sources */,
+				B10000000000000000000006 /* libunicode.c in Sources */,
+				B10000000000000000000007 /* dtoa.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -203,8 +249,17 @@
 				ENABLE_PREVIEWS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = c99;
 				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"CONFIG_VERSION=\\\"2024-02-14\\\"",
+				);
 				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../android/plugin/runtime/src/main/cpp/quickjs",
+				);
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -229,7 +284,16 @@
 				ENABLE_PREVIEWS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = c99;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"CONFIG_VERSION=\\\"2024-02-14\\\"",
+				);
 				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../android/plugin/runtime/src/main/cpp/quickjs",
+				);
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

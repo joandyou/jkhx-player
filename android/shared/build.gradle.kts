@@ -30,6 +30,8 @@ kotlin {
             implementation(project(":core:network"))
             implementation(project(":core:database"))
             implementation(project(":plugin:api"))
+            implementation(project(":plugin:runtime"))
+            implementation(project(":plugin:manager"))
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
