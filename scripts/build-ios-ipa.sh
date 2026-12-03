@@ -48,6 +48,7 @@ fi
     -sdk iphoneos \
     -destination 'generic/platform=iOS' \
     -derivedDataPath "${derived_data}" \
+    ENABLE_DEBUG_DYLIB=NO \
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY= \
@@ -90,6 +91,10 @@ if [[ "${launch_screen_plist}" == *"<key>UILaunchScreen</key>"* ]]; then
 fi
 if [[ -d "${app_path}/_CodeSignature" ]]; then
     echo "Built iOS application is unexpectedly signed." >&2
+    exit 1
+fi
+if find "${app_path}" -name "*.debug.dylib" -print -quit | grep -q .; then
+    echo "Built iOS application unexpectedly contains *.debug.dylib (ENABLE_DEBUG_DYLIB must be NO)." >&2
     exit 1
 fi
 

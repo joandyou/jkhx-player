@@ -69,7 +69,6 @@ static const char *jkhx_signal_name(int sig) {
         case SIGBUS:  return "SIGBUS";
         case SIGILL:  return "SIGILL";
         case SIGFPE:  return "SIGFPE";
-        case SIGTRAP: return "SIGTRAP";
         default:      return "UNKNOWN";
     }
 }
@@ -131,7 +130,6 @@ void jkhx_install_signal_handler(const char *crash_log_path) {
     sigaction(SIGBUS,  &sa, NULL);
     sigaction(SIGILL,  &sa, NULL);
     sigaction(SIGFPE,  &sa, NULL);
-    sigaction(SIGTRAP, &sa, NULL);
 }
 
 void jkhx_write_exception_crash(const char *reason) {
