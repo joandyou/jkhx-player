@@ -21,7 +21,6 @@ import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
-import platform.Foundation.create
 import platform.Foundation.dataUsingEncoding
 import platform.Foundation.fileHandleForWritingAtPath
 import platform.Foundation.seekToEndOfFile
@@ -32,7 +31,6 @@ import platform.posix.AF_INET
 import platform.posix.SOCK_DGRAM
 import platform.posix.abort
 import platform.posix.close
-import platform.posix.inet_addr
 import platform.posix.sendto
 import platform.posix.sockaddr
 import platform.posix.sockaddr_in
@@ -87,7 +85,7 @@ actual object LogPlatform {
         line: String
     ) {
         val fm = NSFileManager.defaultManager
-        val parent = (filePath as NSString).stringByDeletingLastPathComponent
+        val parent = filePath.substringBeforeLast('/', "")
         if (parent.isNotEmpty()) {
             fm.createDirectoryAtPath(
                 parent,
@@ -119,7 +117,7 @@ actual object LogPlatform {
             handle.seekToEndOfFile()
             handle.writeData(data)
         } finally {
-            handle.closeFile()
+            handle.closeAndReturnError(null)
         }
     }
 
@@ -133,6 +131,7 @@ actual object LogPlatform {
     actual fun sendLanUdpLog(host: String, port: Int, payload: String): Boolean {
         val trimmed = host.trim()
         if (trimmed.isEmpty() || port !in 1..65535) return false
+        val ipv4Addr = parseIpv4NetworkOrder(trimmed) ?: return false
         val bytes = payload.encodeToByteArray()
         if (bytes.isEmpty()) return true
 
@@ -146,7 +145,7 @@ actual object LogPlatform {
                 addr.sin_family = AF_INET.convert()
                 val netPort = ((port and 0xFF) shl 8) or ((port shr 8) and 0xFF)
                 addr.sin_port = netPort.toUShort()
-                addr.sin_addr.s_addr = inet_addr(trimmed)
+                addr.sin_addr.s_addr = ipv4Addr
                 bytes.usePinned { pinned ->
                     val sent = sendto(
                         sock,
@@ -166,5 +165,20 @@ actual object LogPlatform {
 
     actual fun triggerTestNativeCrash() {
         abort()
+    }
+
+    private fun parseIpv4NetworkOrder(ip: String): UInt? {
+        val parts = ip.split('.')
+        if (parts.size != 4) return null
+        val octets = IntArray(4)
+        for (i in 0 until 4) {
+            val value = parts[i].toIntOrNull() ?: return null
+            if (value !in 0..255) return null
+            octets[i] = value
+        }
+        return (octets[0].toUInt()) or
+            (octets[1].toUInt() shl 8) or
+            (octets[2].toUInt() shl 16) or
+            (octets[3].toUInt() shl 24)
     }
 }
