@@ -70,7 +70,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private func configureAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
+            try session.setCategory(.playback, mode: .moviePlayback, options: [])
             try session.setActive(true)
         } catch {
             MainViewControllerKt.logFromSwift(
@@ -306,7 +306,9 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
             self.stateLock.unlock()
             guard let handle, !destroyed else { return }
 
-            let shouldProxy = !headers.isEmpty || url.lowercased().contains(".m3u8")
+            let shouldProxy = !headers.isEmpty ||
+                url.lowercased().contains(".m3u8") ||
+                url.lowercased().hasPrefix("data:")
             let playUrl = shouldProxy
                 ? LocalHttpProxyServer.shared.proxify(url: url, headers: headers)
                 : url

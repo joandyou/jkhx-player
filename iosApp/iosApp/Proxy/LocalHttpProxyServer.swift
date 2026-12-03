@@ -5,10 +5,12 @@ import JkhxShared
 
 private final class ProxySessionEntry {
     let headers: [String: String]
+    let inlinePlaylist: String?
     let createdAt: Date
 
-    init(headers: [String: String]) {
+    init(headers: [String: String], inlinePlaylist: String? = nil) {
         self.headers = headers
+        self.inlinePlaylist = inlinePlaylist
         self.createdAt = Date()
     }
 }
@@ -170,11 +172,31 @@ final class LocalHttpProxyServer: NSObject, IosLocalProxySwiftDriver {
         if port == 0 {
             start()
         }
+        if url.lowercased().hasPrefix("data:"), let inline = decodeDataUriPlaylist(url) {
+            let sid = registerSession(headers: headers, inlinePlaylist: inline)
+            let currentPort = port
+            if currentPort > 0 {
+                return "http://127.0.0.1:\(currentPort)/playlist.m3u8?sid=\(sid)"
+            }
+            return url
+        }
         let sid = registerSession(headers: headers)
         return buildProxyUrl(targetUrl: url, sid: sid, isSegment: false)
     }
 
-    private func registerSession(headers: [String: String]) -> String {
+    private func decodeDataUriPlaylist(_ dataUri: String) -> String? {
+        guard let commaIdx = dataUri.firstIndex(of: ",") else { return nil }
+        let meta = dataUri[..<commaIdx].lowercased()
+        let payload = String(dataUri[dataUri.index(after: commaIdx)...])
+        if meta.contains(";base64") {
+            let cleaned = payload.replacingOccurrences(of: "\\s", with: "", options: .regularExpression)
+            guard let data = Data(base64Encoded: cleaned, options: .ignoreUnknownCharacters) else { return nil }
+            return String(data: data, encoding: .utf8)
+        }
+        return payload.removingPercentEncoding ?? payload
+    }
+
+    private func registerSession(headers: [String: String], inlinePlaylist: String? = nil) -> String {
         let sid = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12)
         let key = String(sid)
         sessionsLock.lock()
@@ -183,17 +205,21 @@ final class LocalHttpProxyServer: NSObject, IosLocalProxySwiftDriver {
             let cutoff = Date().addingTimeInterval(-1800)
             sessions = sessions.filter { $0.value.createdAt > cutoff }
         }
-        sessions[key] = ProxySessionEntry(headers: headers)
+        sessions[key] = ProxySessionEntry(headers: headers, inlinePlaylist: inlinePlaylist)
         sessionsLock.unlock()
         return key
     }
 
-    private func headersForSession(_ sid: String?) -> [String: String] {
-        guard let sid, !sid.isEmpty else { return [:] }
+    private func sessionForId(_ sid: String?) -> ProxySessionEntry? {
+        guard let sid, !sid.isEmpty else { return nil }
         sessionsLock.lock()
         let entry = sessions[sid]
         sessionsLock.unlock()
-        return entry?.headers ?? [:]
+        return entry
+    }
+
+    private func headersForSession(_ sid: String?) -> [String: String] {
+        return sessionForId(sid)?.headers ?? [:]
     }
 
     private func buildProxyUrl(targetUrl: String, sid: String, isSegment: Bool) -> String {
@@ -265,14 +291,35 @@ final class LocalHttpProxyServer: NSObject, IosLocalProxySwiftDriver {
             }
         }
 
-        guard let comps = URLComponents(string: "http://localhost\(rawPath)"),
-              let targetUrlStr = comps.queryItems?.first(where: { $0.name == "url" })?.value,
-              let targetUrl = URL(string: targetUrlStr) else {
+        guard let comps = URLComponents(string: "http://localhost\(rawPath)") else {
             sendSimpleResponse(connection: connection, status: "400 Bad Request", body: Data())
             return
         }
 
         let sid = comps.queryItems?.first(where: { $0.name == "sid" })?.value ?? ""
+        if comps.path == "/playlist.m3u8", let inline = sessionForId(sid)?.inlinePlaylist {
+            let rewritten = rewriteM3u8(content: inline, baseUrl: nil, sid: sid)
+            let outData = Data(rewritten.utf8)
+            var headers = "HTTP/1.1 200 OK\r\n"
+            headers += "Content-Type: application/vnd.apple.mpegurl\r\n"
+            headers += "Content-Length: \(outData.count)\r\n"
+            headers += "Access-Control-Allow-Origin: *\r\n"
+            headers += "Connection: close\r\n\r\n"
+            var payload = Data(headers.utf8)
+            if method != "HEAD" {
+                payload.append(outData)
+            }
+            connection.send(content: payload, completion: .contentProcessed { _ in
+                connection.cancel()
+            })
+            return
+        }
+
+        guard let targetUrlStr = comps.queryItems?.first(where: { $0.name == "url" })?.value,
+              let targetUrl = URL(string: targetUrlStr) else {
+            sendSimpleResponse(connection: connection, status: "400 Bad Request", body: Data())
+            return
+        }
         let isMarkedSegment = comps.queryItems?.first(where: { $0.name == "seg" })?.value == "1"
         let sessionHeaders = headersForSession(sid)
         let rangeHeader = reqHeaders["range"]
@@ -533,11 +580,18 @@ final class LocalHttpProxyServer: NSObject, IosLocalProxySwiftDriver {
         return req
     }
 
-    private func rewriteM3u8(content: String, baseUrl: URL, sid: String) -> String {
+    private func rewriteM3u8(content: String, baseUrl: URL?, sid: String) -> String {
         let lines = content.components(separatedBy: .newlines)
         let uriPattern = try? NSRegularExpression(pattern: #"URI="([^"]+)""#, options: [])
         var outLines: [String] = []
         outLines.reserveCapacity(lines.count)
+
+        func resolveUri(_ raw: String) -> String? {
+            if let baseUrl {
+                return URL(string: raw, relativeTo: baseUrl)?.absoluteURL.absoluteString
+            }
+            return URL(string: raw)?.absoluteString
+        }
 
         for rawLine in lines {
             let line = rawLine.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
@@ -554,7 +608,7 @@ final class LocalHttpProxyServer: NSObject, IosLocalProxySwiftDriver {
                         if match.numberOfRanges >= 2 {
                             let uriRange = match.range(at: 1)
                             let rawUri = nsLine.substring(with: uriRange)
-                            if let resolved = URL(string: rawUri, relativeTo: baseUrl)?.absoluteURL.absoluteString {
+                            if let resolved = resolveUri(rawUri) {
                                 let isSubPlaylist = resolved.lowercased().contains(".m3u8")
                                 let proxied = buildProxyUrl(targetUrl: resolved, sid: sid, isSegment: !isSubPlaylist && !line.hasPrefix("#EXT-X-KEY"))
                                 updated = (updated as NSString).replacingCharacters(in: uriRange, with: proxied)
@@ -566,7 +620,7 @@ final class LocalHttpProxyServer: NSObject, IosLocalProxySwiftDriver {
                     outLines.append(line)
                 }
             } else {
-                if let resolved = URL(string: line, relativeTo: baseUrl)?.absoluteURL.absoluteString {
+                if let resolved = resolveUri(line) {
                     let isSubPlaylist = resolved.lowercased().contains(".m3u8")
                     outLines.append(buildProxyUrl(targetUrl: resolved, sid: sid, isSegment: !isSubPlaylist))
                 } else {

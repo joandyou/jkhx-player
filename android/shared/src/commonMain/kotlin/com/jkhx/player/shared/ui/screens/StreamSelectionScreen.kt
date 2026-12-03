@@ -122,8 +122,10 @@ fun StreamSelectionScreen(
                     val plugin = pluginManager.getPlugin(providerId) ?: return@runCatching null
                     plugin.getStream(episode)
                 }.getOrElse { err ->
-                    JkhxLogger.warn("App", "Primary stream resolve error: ${err.message}")
-                    errorMsg = err.message
+                    if (err !is kotlinx.coroutines.CancellationException) {
+                        JkhxLogger.warn("App", "Primary stream resolve error: ${err.message}")
+                        errorMsg = err.message
+                    }
                     null
                 }
             }
