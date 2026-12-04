@@ -416,11 +416,11 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                 guard let self else { break }
                 self.stateLock.lock()
                 let destroyed = self.isDestroyed
-                let handle = self.mpv
+                let maybeHandle = self.mpv
                 self.stateLock.unlock()
 
-                if let handle { activeHandle = handle }
-                if destroyed || handle == nil { break }
+                if let h = maybeHandle { activeHandle = h }
+                guard !destroyed, let handle = maybeHandle else { break }
 
                 guard let eventPtr = mpv_wait_event(handle, 0.25) else {
                     self.pollBufferStatsIfNeeded(handle: handle)
