@@ -239,6 +239,8 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         mpv_set_option_string(handle, "volume-max", "200")
         mpv_set_option_string(handle, "cache", "yes")
         mpv_set_option_string(handle, "demuxer-max-bytes", "64MiB")
+        mpv_set_option_string(handle, "network-timeout", "60")
+        mpv_set_option_string(handle, "demuxer-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5")
         mpv_set_option_string(handle, "keep-open", "yes")
         mpv_set_option_string(handle, "sub-auto", "fuzzy")
         mpv_set_option_string(handle, "ytdl", "no")
@@ -467,12 +469,28 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
             self.stateLock.unlock()
             guard let handle, !destroyed else { return }
 
-            let shouldProxy = !headers.isEmpty ||
-                url.lowercased().contains(".m3u8") ||
-                url.lowercased().hasPrefix("data:")
+            let lowerUrl = url.lowercased()
+            let shouldProxy = lowerUrl.contains(".m3u8") || lowerUrl.hasPrefix("data:")
             let playUrl = shouldProxy
                 ? LocalHttpProxyServer.shared.proxify(url: url, headers: headers)
                 : url
+
+            if !shouldProxy && !headers.isEmpty {
+                var headerPairs: [String] = []
+                for (k, v) in headers {
+                    let lk = k.lowercased()
+                    if lk == "user-agent" {
+                        mpv_set_option_string(handle, "user-agent", v)
+                    } else if lk == "referer" || lk == "referrer" {
+                        mpv_set_option_string(handle, "referrer", v)
+                    } else {
+                        headerPairs.append("\(k): \(v)")
+                    }
+                }
+                mpv_set_option_string(handle, "http-header-fields", headerPairs.joined(separator: ","))
+            } else {
+                mpv_set_option_string(handle, "http-header-fields", "")
+            }
 
             if startPositionMs > 1000 {
                 let startSec = String(format: "%.2f", Double(startPositionMs) / 1000.0)

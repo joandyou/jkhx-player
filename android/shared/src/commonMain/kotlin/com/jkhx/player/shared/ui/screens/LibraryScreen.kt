@@ -132,7 +132,7 @@ fun LibraryScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(dimens.space16),
+                    contentPadding = PaddingValues(start = dimens.space16, top = dimens.space16, end = dimens.space16, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(dimens.space10)
                 ) {
                     items(historyList, key = { it.id }) { item ->
@@ -163,7 +163,7 @@ fun LibraryScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(dimens.space16),
+                    contentPadding = PaddingValues(start = dimens.space16, top = dimens.space16, end = dimens.space16, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(dimens.space10)
                 ) {
                     items(favoritesList, key = { it.id }) { item ->

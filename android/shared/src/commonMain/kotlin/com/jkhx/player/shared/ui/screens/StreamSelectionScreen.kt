@@ -153,18 +153,29 @@ fun StreamSelectionScreen(
                         runCatching {
                             val streams = pluginManager.getStremioClient().fetchStreams(manifestUrl, stremioType, videoId)
                             streams.mapIndexedNotNull { idx, st ->
+                                val engineMode = container.getStreamingEngineMode()
                                 val torrUrl = container.getTorrServerUrl()
+                                val stremioUrl = container.getStremioServerUrl()
                                 val torrAuth = container.getTorrServerAuthHeader()
                                 val resolvedUrl = st.effectiveUrl
-                                    ?: if (!st.infoHash.isNullOrBlank() && torrUrl.isNotBlank()) {
-                                        StremioBridgeClient.buildTorrServerStreamUrl(
-                                            rawServerUrl = torrUrl,
-                                            infoHash = st.infoHash!!,
-                                            fileIndex1Based = (st.fileIdx ?: 0) + 1
-                                        )
+                                    ?: if (!st.infoHash.isNullOrBlank()) {
+                                        if (engineMode == "stremio" && stremioUrl.isNotBlank()) {
+                                            val base = pluginManager.getStremioClient().normalizeServerUrl(stremioUrl)
+                                            val hash = st.infoHash!!.trim().lowercase()
+                                            val fIdx = st.fileIdx ?: 0
+                                            "$base/$hash/$fIdx"
+                                        } else if (torrUrl.isNotBlank()) {
+                                            StremioBridgeClient.buildTorrServerStreamUrl(
+                                                rawServerUrl = torrUrl,
+                                                infoHash = st.infoHash!!,
+                                                fileIndex1Based = (st.fileIdx ?: 0) + 1
+                                            )
+                                        } else {
+                                            null
+                                        }
                                     } else null
                                 val url = resolvedUrl ?: return@mapIndexedNotNull null
-                                val streamHeaders = if (resolvedUrl != st.effectiveUrl && !torrAuth.isNullOrBlank()) {
+                                val streamHeaders = if (resolvedUrl != st.effectiveUrl && engineMode != "stremio" && !torrAuth.isNullOrBlank()) {
                                     mapOf("Authorization" to torrAuth)
                                 } else {
                                     emptyMap()

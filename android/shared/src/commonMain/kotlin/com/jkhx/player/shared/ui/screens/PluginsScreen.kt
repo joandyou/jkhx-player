@@ -204,7 +204,7 @@ fun PluginsScreen(
         if (selectedTab == 0) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(dimens.space16),
+                contentPadding = PaddingValues(start = dimens.space16, top = dimens.space16, end = dimens.space16, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(dimens.space12)
             ) {
                 item {
@@ -298,7 +298,7 @@ fun PluginsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(dimens.space16),
+                contentPadding = PaddingValues(start = dimens.space16, top = dimens.space16, end = dimens.space16, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(dimens.space12)
             ) {
                 if (stremioAddons.isEmpty()) {
