@@ -96,6 +96,27 @@ private val OutlineColorOptions = listOf(
     "#FFFF5252" to Color(0xFFFF5252)
 )
 
+private fun normalizeSubtitleLangCode(raw: String?): String {
+    val norm = raw.orEmpty().lowercase().trim()
+    if (norm.isBlank() || norm == "und" || norm == "unknown") return ""
+    val base = norm.substringBefore('-').substringBefore('_')
+    return when (base) {
+        "vi", "vie", "viet", "vietnamese", "tiengviet" -> "vi"
+        "en", "eng", "english" -> "en"
+        "es", "spa", "spanish" -> "es"
+        "fr", "fra", "fre", "french" -> "fr"
+        "zh", "zho", "chi", "chinese" -> "zh"
+        "ja", "jpn", "japanese" -> "ja"
+        "ko", "kor", "korean" -> "ko"
+        "de", "deu", "ger", "german" -> "de"
+        "ru", "rus", "russian" -> "ru"
+        "pt", "por", "portuguese" -> "pt"
+        "th", "tha", "thai" -> "th"
+        "id", "ind", "indonesian" -> "id"
+        else -> base
+    }
+}
+
 @Composable
 fun PlayerSubtitlePanel(
     visible: Boolean,
@@ -129,10 +150,11 @@ fun PlayerSubtitlePanel(
 
     val languageGroups = remember(subtitleTracks, remoteSubtitles) {
         val codes = linkedSetOf("vi", "en")
-        subtitleTracks.mapNotNull { it.language?.lowercase()?.trim() }
-            .filter { it.isNotBlank() && it != "und" }
+        subtitleTracks.map { normalizeSubtitleLangCode(it.language) }
+            .filter { it.isNotBlank() }
             .forEach { codes.add(it) }
-        remoteSubtitles.mapNotNull { it.language.lowercase().trim().takeIf { l -> l.isNotBlank() } }
+        remoteSubtitles.map { normalizeSubtitleLangCode(it.language) }
+            .filter { it.isNotBlank() }
             .forEach { codes.add(it) }
         codes.toList()
     }
@@ -437,8 +459,8 @@ private fun LanguageColumn(
                 )
             }
             items(languageGroups) { code ->
-                val count = subtitleTracks.count { it.language?.equals(code, true) == true } +
-                    remoteSubtitles.count { it.language.equals(code, true) }
+                val count = subtitleTracks.count { normalizeSubtitleLangCode(it.language) == code } +
+                    remoteSubtitles.count { normalizeSubtitleLangCode(it.language) == code }
                 LangPill(
                     label = when (code) {
                         "vi" -> "Tiếng Việt"
@@ -516,11 +538,11 @@ private fun SubtitleListAndSearchColumn(
     val strings = LocalAppStrings.current
     val filteredTracks = remember(subtitleTracks, selectedLang) {
         if (selectedLang == "all") subtitleTracks
-        else subtitleTracks.filter { it.language?.equals(selectedLang, true) == true }
+        else subtitleTracks.filter { normalizeSubtitleLangCode(it.language) == selectedLang }
     }
     val filteredRemote = remember(remoteSubtitles, selectedLang) {
         if (selectedLang == "all") remoteSubtitles
-        else remoteSubtitles.filter { it.language.equals(selectedLang, true) }
+        else remoteSubtitles.filter { normalizeSubtitleLangCode(it.language) == selectedLang }
     }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -705,6 +727,7 @@ private fun StyleAndTtsColumn(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -718,7 +741,9 @@ private fun StyleAndTtsColumn(
                         text = strings.playerTtsSection,
                         color = Color.White,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Switch(checked = voiceoverEnabled, onCheckedChange = onVoiceoverToggle)
