@@ -1,5 +1,10 @@
 package com.jkhx.player.shared.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +25,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
@@ -50,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +79,7 @@ import com.jkhx.player.shared.ui.components.SkeletonRow
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -159,8 +169,11 @@ fun HomeScreen(
     }
 
     val activeSourceName = selectedProviderId?.let { pluginManager.getPluginName(it) } ?: strings.allSources
-    val heroItem = remember(sections) {
-        sections.firstOrNull()?.items?.firstOrNull { !it.posterUrl.isNullOrBlank() || !it.thumbUrl.isNullOrBlank() }
+    val heroItems = remember(sections) {
+        sections.flatMap { it.items }
+            .filter { !it.posterUrl.isNullOrBlank() || !it.thumbUrl.isNullOrBlank() }
+            .distinctBy { it.slug }
+            .take(7)
     }
 
     Column(
@@ -278,11 +291,11 @@ fun HomeScreen(
                     )
                 }
             } else {
-                heroItem?.let { hero ->
-                    item(key = "hero_${hero.providerId}_${hero.slug}") {
-                        HeroBanner(
-                            item = hero,
-                            onInfoClick = {
+                if (heroItems.isNotEmpty()) {
+                    item(key = "hero_carousel") {
+                        HeroBannerCarousel(
+                            items = heroItems,
+                            onItemClick = { hero ->
                                 val pid = hero.providerId ?: selectedProviderId
                                 if (!pid.isNullOrBlank()) {
                                     onOpenDetail(pid, hero.slug, hero.name, hero.posterUrl ?: hero.thumbUrl)
@@ -379,14 +392,36 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HeroBanner(
-    item: MovieItem,
-    onInfoClick: () -> Unit
+private fun HeroBannerCarousel(
+    items: List<MovieItem>,
+    onItemClick: (MovieItem) -> Unit
 ) {
     val strings = LocalAppStrings.current
     val dimens = SharedAppTheme.dimens
     val semantic = SharedAppTheme.colors
-    val imageUrl = item.posterUrl?.takeIf { it.isNotBlank() } ?: item.thumbUrl
+    val pagerState = rememberPagerState(pageCount = { items.size })
+
+    val infiniteTransition = rememberInfiniteTransition(label = "hero_ken_burns")
+    val kenBurnsScale by infiniteTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 8000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ken_burns_scale"
+    )
+
+    LaunchedEffect(pagerState, items.size) {
+        if (items.size <= 1) return@LaunchedEffect
+        while (true) {
+            delay(5_000L)
+            if (!pagerState.isScrollInProgress) {
+                val next = (pagerState.currentPage + 1) % items.size
+                pagerState.animateScrollToPage(next)
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -394,66 +429,111 @@ private fun HeroBanner(
             .height(dimens.heroHeightMobile)
             .padding(horizontal = dimens.space16)
             .clip(ShapeTokens.BannerCard)
-            .clickable(onClick = onInfoClick)
     ) {
-        JkhxAsyncImage(
-            url = imageUrl,
-            contentDescription = item.name,
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier.fillMaxSize()
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, semantic.heroOverlayBottom.copy(alpha = 0.92f))
-                    )
-                )
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(dimens.space16),
-            verticalArrangement = Arrangement.spacedBy(dimens.space6)
-        ) {
+        ) { page ->
+            val item = items[page]
+            val imageUrl = item.posterUrl?.takeIf { it.isNotBlank() } ?: item.thumbUrl
+            val isActive = page == pagerState.currentPage
+
             Box(
                 modifier = Modifier
-                    .clip(ShapeTokens.Badge)
-                    .background(semantic.badgeRed)
-                    .padding(horizontal = dimens.space8, vertical = dimens.space2)
+                    .fillMaxSize()
+                    .clickable { onItemClick(item) }
             ) {
-                Text(
-                    text = strings.heroPreviewBadge,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White
+                JkhxAsyncImage(
+                    url = imageUrl,
+                    contentDescription = item.name,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            if (isActive) {
+                                scaleX = kenBurnsScale
+                                scaleY = kenBurnsScale
+                            }
+                        }
                 )
-            }
-            Text(
-                text = item.name,
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            val sub = listOfNotNull(item.originName, item.episodeCurrent, item.year?.toString())
-                .filter { it.isNotBlank() }
-                .joinToString(" • ")
-            if (sub.isNotBlank()) {
-                Text(
-                    text = sub,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantic.subText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, semantic.heroOverlayBottom.copy(alpha = 0.92f))
+                            )
+                        )
                 )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = dimens.space16, end = dimens.space16, bottom = dimens.space20),
+                    verticalArrangement = Arrangement.spacedBy(dimens.space6)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(ShapeTokens.Badge)
+                            .background(semantic.badgeRed)
+                            .padding(horizontal = dimens.space8, vertical = dimens.space2)
+                    ) {
+                        Text(
+                            text = strings.heroPreviewBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val sub = listOfNotNull(item.originName, item.episodeCurrent, item.year?.toString())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • ")
+                    if (sub.isNotBlank()) {
+                        Text(
+                            text = sub,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = semantic.subText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Button(
+                        onClick = { onItemClick(item) },
+                        shape = ShapeTokens.Button
+                    ) {
+                        Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(dimens.space6))
+                        Text(strings.viewInfo)
+                    }
+                }
             }
-            Button(
-                onClick = onInfoClick,
-                shape = ShapeTokens.Button
+        }
+
+        if (items.size > 1) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(dimens.space16),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(dimens.space6))
-                Text(strings.viewInfo)
+                repeat(items.size) { index ->
+                    val selected = index == pagerState.currentPage
+                    Box(
+                        modifier = Modifier
+                            .height(6.dp)
+                            .width(if (selected) 18.dp else 6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else Color.White.copy(alpha = 0.42f)
+                            )
+                    )
+                }
             }
         }
     }

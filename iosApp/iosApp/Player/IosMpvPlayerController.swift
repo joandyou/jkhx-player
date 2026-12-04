@@ -152,6 +152,10 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private var isBuffering: Bool = true
     private var lastError: String? = nil
     private var currentSubtitleText: String? = nil
+    private var cacheSpeedBytesPerSec: Int64 = 0
+    private var bufferedBytes: Int64 = 0
+    private var bufferPercent: Int32 = 0
+    private var lastBufferNotifyTime: TimeInterval = 0
 
     private var aspectMode: String = "fit"
     private var volumePercent: Double = 100.0
@@ -379,6 +383,9 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         mpv_observe_property(handle, 4, "paused-for-cache", MPV_FORMAT_FLAG)
         mpv_observe_property(handle, 5, "track-list/count", MPV_FORMAT_INT64)
         mpv_observe_property(handle, 6, "sub-text", MPV_FORMAT_STRING)
+        mpv_observe_property(handle, 7, "cache-speed", MPV_FORMAT_INT64)
+        mpv_observe_property(handle, 8, "cache-buffering-state", MPV_FORMAT_INT64)
+        mpv_observe_property(handle, 9, "demuxer-cache-state/fw-bytes", MPV_FORMAT_INT64)
 
         let initErr = mpv_initialize(handle)
         if initErr < 0 {
@@ -427,6 +434,10 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                 case MPV_EVENT_START_FILE:
                     self.isBuffering = true
                     self.lastError = nil
+                    self.cacheSpeedBytesPerSec = 0
+                    self.bufferedBytes = 0
+                    self.bufferPercent = 0
+                    self.notifyBufferStats(force: true)
                     self.notifyState()
                 case MPV_EVENT_FILE_LOADED, MPV_EVENT_PLAYBACK_RESTART:
                     self.isBuffering = false
@@ -508,8 +519,42 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                 currentSubtitleText = nil
             }
             notifyState()
+        case "cache-speed":
+            if prop.format == MPV_FORMAT_INT64, let ptr = prop.data?.assumingMemoryBound(to: Int64.self) {
+                cacheSpeedBytesPerSec = max(0, ptr.pointee)
+                notifyBufferStats()
+            }
+        case "cache-buffering-state":
+            if prop.format == MPV_FORMAT_INT64, let ptr = prop.data?.assumingMemoryBound(to: Int64.self) {
+                bufferPercent = Int32(max(0, min(100, ptr.pointee)))
+                notifyBufferStats()
+            }
+        case "demuxer-cache-state/fw-bytes":
+            if prop.format == MPV_FORMAT_INT64, let ptr = prop.data?.assumingMemoryBound(to: Int64.self) {
+                bufferedBytes = max(0, ptr.pointee)
+                notifyBufferStats()
+            }
         default:
             break
+        }
+    }
+
+    private func notifyBufferStats(force: Bool = false) {
+        let now = Date().timeIntervalSince1970
+        if !force && (now - lastBufferNotifyTime) < 0.3 {
+            return
+        }
+        lastBufferNotifyTime = now
+        let speed = cacheSpeedBytesPerSec
+        let bytes = bufferedBytes
+        let pct = bufferPercent
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isDestroyed else { return }
+            self.listener.onBufferStatsChanged(
+                speedBytesPerSec: speed,
+                bufferedBytes: bytes,
+                bufferPercent: pct
+            )
         }
     }
 

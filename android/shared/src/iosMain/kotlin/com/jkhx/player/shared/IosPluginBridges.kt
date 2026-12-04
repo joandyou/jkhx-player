@@ -90,6 +90,12 @@ interface IosPlayerEventListener {
         currentSubtitleText: String?
     )
 
+    fun onBufferStatsChanged(
+        speedBytesPerSec: Long,
+        bufferedBytes: Long,
+        bufferPercent: Int
+    )
+
     fun onTracksChanged(
         audioTracks: List<IosPlayerTrackInfo>,
         subtitleTracks: List<IosPlayerTrackInfo>

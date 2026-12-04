@@ -562,25 +562,31 @@ fun PlayerScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val serverSubtitle = "${server.serverName} • ${episode.name}"
                     Text(
-                        text = "${server.serverName} • ${episode.name}",
+                        text = serverSubtitle,
                         color = Color.White.copy(alpha = 0.82f),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = activeStream.title,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (activeStream.title.isNotBlank() && !activeStream.title.equals(serverSubtitle, ignoreCase = true)) {
+                        Text(
+                            text = activeStream.title,
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     CircularProgressIndicator(color = Color.White)
                     Text(strings.playerBuffering, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
 
-                    torrentStats?.let { stats ->
+                    val activeTorrent = torrentStats?.takeIf {
+                        it.downloadSpeed > 0L || it.peers > 0 || it.swarmConnections > 0 || it.downloaded > 0L
+                    }
+                    if (activeTorrent != null) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -590,7 +596,7 @@ fun PlayerScreen(
                                 color = Color.White.copy(alpha = 0.14f)
                             ) {
                                 Text(
-                                    text = "↓ ${stats.downloadSpeedFormatted}",
+                                    text = "↓ ${activeTorrent.downloadSpeedFormatted}",
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelMedium,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -600,7 +606,7 @@ fun PlayerScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 color = Color.White.copy(alpha = 0.14f)
                             ) {
-                                val peersCount = if (stats.peers > 0) stats.peers else stats.swarmConnections
+                                val peersCount = if (activeTorrent.peers > 0) activeTorrent.peers else activeTorrent.swarmConnections
                                 Text(
                                     text = "Peers: $peersCount",
                                     color = Color.White,
@@ -608,13 +614,62 @@ fun PlayerScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
-                            if (stats.downloaded > 0L) {
+                            if (activeTorrent.downloaded > 0L) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = Color.White.copy(alpha = 0.14f)
                                 ) {
                                     Text(
-                                        text = stats.downloadedFormatted,
+                                        text = activeTorrent.downloadedFormatted,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else if (
+                        playbackState.cacheSpeedBytesPerSec > 0L ||
+                        playbackState.bufferedBytes > 0L ||
+                        playbackState.bufferPercent in 1..99
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (playbackState.cacheSpeedBytesPerSec > 0L) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = "↓ ${formatTransferSpeed(playbackState.cacheSpeedBytesPerSec)}",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (playbackState.bufferedBytes > 0L) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = formatByteSize(playbackState.bufferedBytes),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (playbackState.bufferPercent in 1..99) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = "${playbackState.bufferPercent}%",
                                         color = Color.White,
                                         style = MaterialTheme.typography.labelMedium,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1166,4 +1221,22 @@ private fun formatDurationMs(ms: Long): String {
     val s = totalSec % 60L
     fun pad(v: Long) = if (v < 10) "0$v" else "$v"
     return if (h > 0) "${pad(h)}:${pad(m)}:${pad(s)}" else "${pad(m)}:${pad(s)}"
+}
+
+private fun formatTransferSpeed(bytesPerSec: Long): String {
+    if (bytesPerSec <= 0L) return "0 KB/s"
+    val kb = bytesPerSec / 1024.0
+    if (kb < 1024.0) return "${kb.toInt()} KB/s"
+    val mbTenths = ((kb / 1024.0) * 10.0).toInt()
+    return "${mbTenths / 10}.${mbTenths % 10} MB/s"
+}
+
+private fun formatByteSize(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes / (1024.0 * 1024.0)
+    if (mb < 1.0) return "${(bytes / 1024L).coerceAtLeast(1L)} KB"
+    val mbTenths = (mb * 10.0).toInt()
+    if (mb < 1024.0) return "${mbTenths / 10}.${mbTenths % 10} MB"
+    val gbHundredths = ((mb / 1024.0) * 100.0).toInt()
+    return "${gbHundredths / 100}.${(gbHundredths % 100).toString().padStart(2, '0')} GB"
 }

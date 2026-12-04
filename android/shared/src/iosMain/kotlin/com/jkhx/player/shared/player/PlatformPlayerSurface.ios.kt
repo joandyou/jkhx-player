@@ -41,6 +41,7 @@ actual fun PlatformPlayerSurface(
 
     key(url, useWebView, isEmbed) {
         val density = LocalDensity.current
+        var latestState by remember { mutableStateOf(PlayerPlaybackState()) }
         val listener = remember {
             object : IosPlayerEventListener {
                 override fun onStateChanged(
@@ -51,16 +52,28 @@ actual fun PlatformPlayerSurface(
                     errorMessage: String?,
                     currentSubtitleText: String?
                 ) {
-                    onStateChanged(
-                        PlayerPlaybackState(
-                            positionMs = positionMs,
-                            durationMs = durationMs,
-                            isPlaying = isPlaying,
-                            isBuffering = isBuffering,
-                            errorMessage = errorMessage,
-                            currentSubtitleText = currentSubtitleText
-                        )
+                    latestState = latestState.copy(
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        isPlaying = isPlaying,
+                        isBuffering = isBuffering,
+                        errorMessage = errorMessage,
+                        currentSubtitleText = currentSubtitleText
                     )
+                    onStateChanged(latestState)
+                }
+
+                override fun onBufferStatsChanged(
+                    speedBytesPerSec: Long,
+                    bufferedBytes: Long,
+                    bufferPercent: Int
+                ) {
+                    latestState = latestState.copy(
+                        cacheSpeedBytesPerSec = speedBytesPerSec,
+                        bufferedBytes = bufferedBytes,
+                        bufferPercent = bufferPercent
+                    )
+                    onStateChanged(latestState)
                 }
 
                 override fun onTracksChanged(
