@@ -420,17 +420,25 @@ class TmdbRepository(
         val clean = query.trim()
         if (clean.isBlank()) return@withContext null
         val isTv = isTvType(type)
+        val lang = TmdbConfig.getAppLanguage()
+        val cacheKey = "${if (isTv) "tv" else "movie"}_${clean.lowercase()}_$lang"
+        TmdbCache.getSearchId(cacheKey)?.let { cached ->
+            return@withContext if (cached > 0L) cached else null
+        }
+
         val endpoint = if (isTv) "search/tv" else "search/movie"
         val params = mapOf(
             "query" to clean,
-            "language" to TmdbConfig.getAppLanguage()
+            "language" to lang
         )
         val bodyStr = fetchTmdbApi(endpoint, params) ?: return@withContext null
         try {
             val root = json.parseToJsonElement(bodyStr).jsonObject
-            val results = root["results"]?.jsonArray ?: return@withContext null
-            val first = results.firstOrNull()?.jsonObject ?: return@withContext null
-            first["id"]?.jsonPrimitive?.longOrNull
+            val results = root["results"]?.jsonArray
+            val first = results?.firstOrNull()?.jsonObject
+            val foundId = first?.get("id")?.jsonPrimitive?.longOrNull
+            TmdbCache.putSearchId(cacheKey, foundId ?: -1L)
+            foundId
         } catch (_: Exception) {
             null
         }

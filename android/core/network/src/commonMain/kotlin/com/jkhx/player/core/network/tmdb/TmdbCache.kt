@@ -9,6 +9,7 @@ import com.jkhx.player.core.network.PlatformSynchronizedMap
 object TmdbCache {
     private val memoryCache = PlatformSynchronizedMap<String, TmdbDetailResponse>()
     private val seasonCache = PlatformSynchronizedMap<String, TmdbSeasonResponse>()
+    private val searchIdCache = PlatformSynchronizedMap<String, Long>()
 
     fun get(key: String): TmdbDetailResponse? = memoryCache[key]
 
@@ -40,8 +41,24 @@ object TmdbCache {
         seasonCache[key] = response
     }
 
+    fun getSearchId(key: String): Long? = searchIdCache[key]
+
+    fun putSearchId(key: String, idOrNegativeOne: Long) {
+        if (searchIdCache.size > 500) {
+            val keys = searchIdCache.keysSnapshot()
+            var count = 0
+            for (k in keys) {
+                if (count >= 80) break
+                searchIdCache.remove(k)
+                count++
+            }
+        }
+        searchIdCache[key] = idOrNegativeOne
+    }
+
     fun clear() {
         memoryCache.clear()
         seasonCache.clear()
+        searchIdCache.clear()
     }
 }

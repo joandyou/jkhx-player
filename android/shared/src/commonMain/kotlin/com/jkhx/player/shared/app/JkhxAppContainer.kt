@@ -1,7 +1,11 @@
 package com.jkhx.player.shared.app
 
 import com.jkhx.player.core.database.AppDatabase
+import com.jkhx.player.core.model.MovieDetail
+import com.jkhx.player.core.network.PlatformSynchronizedMap
 import com.jkhx.player.core.network.createPlatformHttpClient
+import com.jkhx.player.core.network.currentTimeMillis
+import com.jkhx.player.core.network.tmdb.TmdbCache
 import com.jkhx.player.core.network.tmdb.TmdbConfig
 import com.jkhx.player.core.network.tmdb.TmdbRepository
 import com.jkhx.player.plugin.manager.PluginManager
@@ -89,6 +93,36 @@ class JkhxAppContainer private constructor() {
     val tmdbRepository: TmdbRepository = TmdbRepository(
         client = imageHttpClient
     )
+
+    private val movieDetailCache = PlatformSynchronizedMap<String, Pair<Long, MovieDetail>>()
+    private val detailCacheTtlMs = 30L * 60L * 1000L
+
+    fun getCachedMovieDetail(key: String): MovieDetail? {
+        val entry = movieDetailCache[key] ?: return null
+        return if (currentTimeMillis() - entry.first <= detailCacheTtlMs) {
+            entry.second
+        } else {
+            movieDetailCache.remove(key)
+            null
+        }
+    }
+
+    fun putCachedMovieDetail(key: String, detail: MovieDetail) {
+        if (movieDetailCache.size > 150) {
+            val keys = movieDetailCache.keysSnapshot()
+            var count = 0
+            for (k in keys) {
+                if (count >= 30) break
+                movieDetailCache.remove(k)
+                count++
+            }
+        }
+        movieDetailCache[key] = currentTimeMillis() to detail
+    }
+
+    fun clearMovieDetailCache() {
+        movieDetailCache.clear()
+    }
 
     init {
         TmdbConfig.apiKey = getTmdbApiKey()
@@ -217,9 +251,14 @@ class JkhxAppContainer private constructor() {
 
     fun getTmdbApiKey(): String = sanitizeToken(SettingsStore.getString(KEY_TMDB_API_KEY, ""))
     fun setTmdbApiKey(key: String) {
+        val oldKey = getTmdbApiKey()
         val clean = sanitizeToken(key)
         SettingsStore.putString(KEY_TMDB_API_KEY, clean)
         TmdbConfig.apiKey = clean
+        if (clean != oldKey) {
+            TmdbCache.clear()
+            clearMovieDetailCache()
+        }
     }
 
     fun getTtsGatewayEndpoint(): String = SettingsStore.getString(KEY_TTS_GATEWAY_ENDPOINT, "")

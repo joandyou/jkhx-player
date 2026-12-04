@@ -112,8 +112,41 @@ fun DetailScreen(
     var reversedEpisodes by remember { mutableStateOf(false) }
     var expandedSynopsis by remember { mutableStateOf(false) }
 
-    fun loadDetail() {
+    fun loadDetail(forceRefresh: Boolean = false) {
         scope.launch {
+            fun enrichIfNeeded(base: MovieDetail) {
+                val shouldEnrichTmdb = !isReadingContent &&
+                    !pluginManager.isLiveProvider(providerId) &&
+                    !pluginManager.isAdultProvider(providerId) &&
+                    base.type != "comic" &&
+                    base.type != "novel" &&
+                    container.getTmdbApiKey().isNotBlank()
+                if (!shouldEnrichTmdb) return
+                scope.launch {
+                    runCatching { container.tmdbRepository.enrichMovieDetail(base) }
+                        .onSuccess { enriched ->
+                            detail = enriched
+                            container.putCachedMovieDetail(contentId, enriched)
+                            JkhxLogger.info("TMDB", "Enriched '${enriched.name}' (tmdbId=${enriched.tmdbId}, cast=${enriched.castMembers.size})")
+                        }
+                        .onFailure { err ->
+                            JkhxLogger.warn("TMDB", "Enrich failed: ${err.message}")
+                        }
+                }
+            }
+
+            if (!forceRefresh) {
+                container.getCachedMovieDetail(contentId)?.let { cached ->
+                    detail = cached
+                    errorMsg = null
+                    isLoading = false
+                    if (cached.tmdbId.isNullOrBlank()) {
+                        enrichIfNeeded(cached)
+                    }
+                    return@launch
+                }
+            }
+
             isLoading = true
             errorMsg = null
             runCatching {
@@ -123,24 +156,8 @@ fun DetailScreen(
             }.onSuccess { loaded ->
                 detail = loaded
                 selectedServerIdx = 0
-                val shouldEnrichTmdb = !isReadingContent &&
-                    !pluginManager.isLiveProvider(providerId) &&
-                    !pluginManager.isAdultProvider(providerId) &&
-                    loaded.type != "comic" &&
-                    loaded.type != "novel" &&
-                    container.getTmdbApiKey().isNotBlank()
-                if (shouldEnrichTmdb) {
-                    scope.launch {
-                        runCatching { container.tmdbRepository.enrichMovieDetail(loaded) }
-                            .onSuccess { enriched ->
-                                detail = enriched
-                                JkhxLogger.info("TMDB", "Enriched '${enriched.name}' (tmdbId=${enriched.tmdbId}, cast=${enriched.castMembers.size})")
-                            }
-                            .onFailure { err ->
-                                JkhxLogger.warn("TMDB", "Enrich failed: ${err.message}")
-                            }
-                    }
-                }
+                container.putCachedMovieDetail(contentId, loaded)
+                enrichIfNeeded(loaded)
             }.onFailure { err ->
                 JkhxLogger.warn("App", "Detail load error: ${err.message}")
                 errorMsg = err.message
@@ -150,7 +167,7 @@ fun DetailScreen(
     }
 
     LaunchedEffect(providerId, slug) {
-        loadDetail()
+        loadDetail(forceRefresh = false)
     }
 
     Column(
@@ -203,7 +220,7 @@ fun DetailScreen(
                     tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
                 )
             }
-            IconButton(onClick = { loadDetail() }, enabled = !isLoading) {
+            IconButton(onClick = { loadDetail(forceRefresh = true) }, enabled = !isLoading) {
                 Icon(Icons.Default.Refresh, contentDescription = strings.reload)
             }
         }
