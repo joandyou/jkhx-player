@@ -165,6 +165,16 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private var currentSpeed: Double = 1.0
     private var nowPlaying: IosNowPlayingController?
 
+    private var lastLoadedUrl: String? = nil
+    private var lastLoadedHeaders: [String: String] = [:]
+    private var lastLoadedSubtitles: [IosSubtitleItem] = []
+    private var lastLoadedIsEmbed: Bool = false
+    private var isInBackground: Bool = false
+    private var wasPlayingBeforeBackground: Bool = false
+    private var backgroundResumePosMs: Int64 = 0
+    private var needsReloadOnForeground: Bool = false
+    private var lifecycleObservers: [NSObjectProtocol] = []
+
     init(listener: IosPlayerEventListener) {
         self.listener = listener
         super.init()
@@ -179,6 +189,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         )
         configureAudioSession()
         setupMpv()
+        setupLifecycleObservers()
         view.onDrawableSizeChanged = { [weak self] in
             self?.commandQueue.async { [weak self] in
                 guard let self = self, !self.isDestroyed, let handle = self.mpv else { return }
@@ -203,6 +214,120 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
 
     func containerView() -> UIView {
         return view
+    }
+
+    private func setupLifecycleObservers() {
+        let nc = NotificationCenter.default
+        let resignObs = nc.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleEnterBackground()
+        }
+        let bgObs = nc.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleEnterBackground()
+        }
+        let fgObs = nc.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleReturnToForeground()
+        }
+        let activeObs = nc.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleReturnToForeground()
+        }
+        lifecycleObservers = [resignObs, bgObs, fgObs, activeObs]
+    }
+
+    private func handleEnterBackground() {
+        commandQueue.async { [weak self] in
+            guard let self else { return }
+            self.stateLock.lock()
+            let destroyed = self.isDestroyed
+            let alreadyBg = self.isInBackground
+            let handle = self.mpv
+            if !destroyed && !alreadyBg {
+                self.isInBackground = true
+            }
+            self.stateLock.unlock()
+            guard !destroyed && !alreadyBg else { return }
+
+            self.wasPlayingBeforeBackground = !self.isPaused
+            self.backgroundResumePosMs = self.currentPositionMs
+
+            if let handle {
+                var pauseFlag: Int32 = 1
+                mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &pauseFlag)
+                mpv_set_property_string(handle, "vid", "no")
+            }
+        }
+    }
+
+    private func handleReturnToForeground() {
+        commandQueue.async { [weak self] in
+            guard let self else { return }
+            self.stateLock.lock()
+            let destroyed = self.isDestroyed
+            let wasBg = self.isInBackground
+            let handle = self.mpv
+            if !destroyed && wasBg {
+                self.isInBackground = false
+            }
+            self.stateLock.unlock()
+            guard !destroyed && wasBg else { return }
+
+            LocalHttpProxyServer.shared.ensureRunning()
+            self.configureAudioSession()
+
+            guard let handle else { return }
+            mpv_set_property_string(handle, "vid", "auto")
+
+            var eofFlag: Int32 = 0
+            mpv_get_property(handle, "eof-reached", MPV_FORMAT_FLAG, &eofFlag)
+            let shouldReload = self.needsReloadOnForeground || self.lastError != nil || eofFlag != 0
+
+            if shouldReload, let url = self.lastLoadedUrl {
+                self.needsReloadOnForeground = false
+                self.lastError = nil
+                self.isBuffering = true
+                self.notifyState()
+                self.loadInternal(
+                    handle: handle,
+                    url: url,
+                    headers: self.lastLoadedHeaders,
+                    subtitles: self.lastLoadedSubtitles,
+                    isEmbed: self.lastLoadedIsEmbed,
+                    startPositionMs: self.backgroundResumePosMs
+                )
+                if !self.wasPlayingBeforeBackground {
+                    var pauseFlag: Int32 = 1
+                    mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &pauseFlag)
+                } else {
+                    var pauseFlag: Int32 = 0
+                    mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &pauseFlag)
+                }
+            } else {
+                self.forceViewportRefresh(handle)
+                if self.wasPlayingBeforeBackground {
+                    var pauseFlag: Int32 = 0
+                    mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &pauseFlag)
+                }
+                self.commandQueue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                    guard let self, !self.isDestroyed, let h = self.mpv else { return }
+                    self.forceViewportRefresh(h)
+                }
+            }
+        }
     }
 
     private func configureAudioSession() {
@@ -314,9 +439,17 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                     if let rawData = event.data {
                         let endData = UnsafePointer<mpv_event_end_file>(OpaquePointer(rawData)).pointee
                         if endData.reason == MPV_END_FILE_REASON_ERROR {
-                            self.lastError = String(cString: mpv_error_string(endData.error))
-                            self.isBuffering = false
-                            self.notifyState()
+                            self.stateLock.lock()
+                            let inBg = self.isInBackground
+                            self.stateLock.unlock()
+                            if inBg {
+                                self.needsReloadOnForeground = true
+                                self.isBuffering = false
+                            } else {
+                                self.lastError = String(cString: mpv_error_string(endData.error))
+                                self.isBuffering = false
+                                self.notifyState()
+                            }
                         }
                     }
                 case MPV_EVENT_PROPERTY_CHANGE:
@@ -472,50 +605,75 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
             self.stateLock.unlock()
             guard let handle, !destroyed else { return }
 
-            let lowerUrl = url.lowercased()
-            let shouldProxy = lowerUrl.contains(".m3u8") || lowerUrl.hasPrefix("data:")
-            let playUrl = shouldProxy
-                ? LocalHttpProxyServer.shared.proxify(url: url, headers: headers)
-                : url
+            self.lastLoadedUrl = url
+            self.lastLoadedHeaders = headers
+            self.lastLoadedSubtitles = subtitles
+            self.lastLoadedIsEmbed = isEmbed
+            self.needsReloadOnForeground = false
+            self.lastError = nil
 
-            if !shouldProxy && !headers.isEmpty {
-                var headerPairs: [String] = []
-                for (k, v) in headers {
-                    let lk = k.lowercased()
-                    if lk == "user-agent" {
-                        mpv_set_option_string(handle, "user-agent", v)
-                    } else if lk == "referer" || lk == "referrer" {
-                        mpv_set_option_string(handle, "referrer", v)
-                    } else {
-                        headerPairs.append("\(k): \(v)")
-                    }
-                }
-                mpv_set_option_string(handle, "http-header-fields", headerPairs.joined(separator: ","))
-            } else {
-                mpv_set_option_string(handle, "http-header-fields", "")
-            }
-
-            if startPositionMs > 1000 {
-                let startSec = String(format: "%.2f", Double(startPositionMs) / 1000.0)
-                mpv_set_option_string(handle, "start", startSec)
-            } else {
-                mpv_set_option_string(handle, "start", "0")
-            }
-
-            MainViewControllerKt.logFromSwift(
-                level: "INFO",
-                tag: "MPV",
-                message: "Loading stream via \(shouldProxy ? "LocalProxy" : "Direct")"
+            self.loadInternal(
+                handle: handle,
+                url: url,
+                headers: headers,
+                subtitles: subtitles,
+                isEmbed: isEmbed,
+                startPositionMs: startPositionMs
             )
+        }
+    }
 
-            self.sendCommand(handle, ["loadfile", playUrl, "replace"])
+    private func loadInternal(
+        handle: OpaquePointer,
+        url: String,
+        headers: [String: String],
+        subtitles: [IosSubtitleItem],
+        isEmbed: Bool,
+        startPositionMs: Int64
+    ) {
+        let lowerUrl = url.lowercased()
+        let shouldProxy = lowerUrl.contains(".m3u8") || lowerUrl.hasPrefix("data:")
+        let playUrl = shouldProxy
+            ? LocalHttpProxyServer.shared.proxify(url: url, headers: headers)
+            : url
 
-            for sub in subtitles where !sub.url.isEmpty {
-                let subUrl = headers.isEmpty
-                    ? sub.url
-                    : LocalHttpProxyServer.shared.proxify(url: sub.url, headers: headers)
-                self.sendCommand(handle, ["sub-add", subUrl, "auto", sub.label, sub.language])
+        if !shouldProxy && !headers.isEmpty {
+            var headerPairs: [String] = []
+            for (k, v) in headers {
+                let lk = k.lowercased()
+                if lk == "user-agent" {
+                    mpv_set_option_string(handle, "user-agent", v)
+                } else if lk == "referer" || lk == "referrer" {
+                    mpv_set_option_string(handle, "referrer", v)
+                } else {
+                    headerPairs.append("\(k): \(v)")
+                }
             }
+            mpv_set_option_string(handle, "http-header-fields", headerPairs.joined(separator: ","))
+        } else {
+            mpv_set_option_string(handle, "http-header-fields", "")
+        }
+
+        if startPositionMs > 1000 {
+            let startSec = String(format: "%.2f", Double(startPositionMs) / 1000.0)
+            mpv_set_option_string(handle, "start", startSec)
+        } else {
+            mpv_set_option_string(handle, "start", "0")
+        }
+
+        MainViewControllerKt.logFromSwift(
+            level: "INFO",
+            tag: "MPV",
+            message: "Loading stream via \(shouldProxy ? "LocalProxy" : "Direct")"
+        )
+
+        self.sendCommand(handle, ["loadfile", playUrl, "replace"])
+
+        for sub in subtitles where !sub.url.isEmpty {
+            let subUrl = headers.isEmpty
+                ? sub.url
+                : LocalHttpProxyServer.shared.proxify(url: sub.url, headers: headers)
+            self.sendCommand(handle, ["sub-add", subUrl, "auto", sub.label, sub.language])
         }
     }
 
@@ -701,7 +859,12 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
 
         nowPlaying?.invalidate()
         nowPlaying = nil
+        let observers = lifecycleObservers
+        lifecycleObservers.removeAll()
         DispatchQueue.main.async { [weak self] in
+            for obs in observers {
+                NotificationCenter.default.removeObserver(obs)
+            }
             UIApplication.shared.isIdleTimerDisabled = false
             self?.view.cancelPendingLayout()
         }

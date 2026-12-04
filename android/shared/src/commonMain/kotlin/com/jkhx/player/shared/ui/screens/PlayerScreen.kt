@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -146,7 +147,9 @@ fun PlayerScreen(
     var volumePercent by remember { mutableStateOf(100.0) }
     var brightness by remember { mutableStateOf(0.5) }
 
-    var showControls by remember { mutableStateOf(true) }
+    var showControls by remember { mutableStateOf(false) }
+    var hasPlaybackStarted by remember(activeStream.id) { mutableStateOf(false) }
+    var retryToken by remember(activeStream.id) { mutableStateOf(0) }
     var showStreamDrawer by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showAudioDialog by remember { mutableStateOf(false) }
@@ -223,6 +226,36 @@ fun PlayerScreen(
             container.database?.playbackProgressDao()?.getProgress(progressId)?.positionMs ?: 0L
         }.getOrDefault(0L)
         startPositionMs = saved
+    }
+
+    LaunchedEffect(playbackState.isPlaying, playbackState.isBuffering, playbackState.positionMs, playbackState.errorMessage) {
+        if (playbackState.errorMessage == null && !playbackState.isBuffering && (playbackState.isPlaying || playbackState.positionMs > 0L)) {
+            hasPlaybackStarted = true
+        }
+    }
+
+    LaunchedEffect(playbackState.isBuffering, hasPlaybackStarted) {
+        if (hasPlaybackStarted && playbackState.isBuffering) {
+            showControls = false
+        }
+    }
+
+    LaunchedEffect(
+        showControls,
+        playbackState.isPlaying,
+        playbackState.isBuffering,
+        hasPlaybackStarted,
+        showStreamDrawer,
+        showSpeedDialog,
+        showAudioDialog,
+        showSubDialog
+    ) {
+        if (showControls && playbackState.isPlaying && hasPlaybackStarted && !playbackState.isBuffering &&
+            !showStreamDrawer && !showSpeedDialog && !showAudioDialog && !showSubDialog
+        ) {
+            delay(4_000L)
+            showControls = false
+        }
     }
 
     DisposableEffect(Unit) {
@@ -355,32 +388,34 @@ fun PlayerScreen(
     ) {
         val resumeMs = startPositionMs
         if (resumeMs != null) {
-            PlatformPlayerSurface(
-                url = activeStream.stream.url,
-                headers = activeStream.stream.headers,
-                subtitles = activeStream.stream.subtitles,
-                isEmbed = activeStream.stream.type.equals("embed", ignoreCase = true),
-                useWebView = useWebView,
-                startPositionMs = resumeMs,
-                onControllerReady = { ctrl ->
-                    controller = ctrl
-                    ctrl.setSpeed(playbackSpeed)
-                    ctrl.setAspectMode(aspectMode)
-                    ctrl.setVolume(volumePercent)
-                    ctrl.setSubtitleStyle(subtitleStyle)
-                    ctrl.updateNowPlaying(
-                        title = detail.name,
-                        subtitle = episode.name,
-                        artworkUrl = detail.posterUrl ?: detail.thumbUrl
-                    )
-                },
-                onStateChanged = { playbackState = it },
-                onTracksChanged = { audio, subs ->
-                    audioTracks = audio
-                    subtitleTracks = subs
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            key(retryToken) {
+                PlatformPlayerSurface(
+                    url = activeStream.stream.url,
+                    headers = activeStream.stream.headers,
+                    subtitles = activeStream.stream.subtitles,
+                    isEmbed = activeStream.stream.type.equals("embed", ignoreCase = true),
+                    useWebView = useWebView,
+                    startPositionMs = resumeMs,
+                    onControllerReady = { ctrl ->
+                        controller = ctrl
+                        ctrl.setSpeed(playbackSpeed)
+                        ctrl.setAspectMode(aspectMode)
+                        ctrl.setVolume(volumePercent)
+                        ctrl.setSubtitleStyle(subtitleStyle)
+                        ctrl.updateNowPlaying(
+                            title = detail.name,
+                            subtitle = episode.name,
+                            artworkUrl = detail.posterUrl ?: detail.thumbUrl
+                        )
+                    },
+                    onStateChanged = { playbackState = it },
+                    onTracksChanged = { audio, subs ->
+                        audioTracks = audio
+                        subtitleTracks = subs
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         // Safe-area gesture & tap layer (only in native MPV mode so WebView touches pass through)
@@ -489,7 +524,13 @@ fun PlayerScreen(
             }
         }
 
-        if (playbackState.isBuffering && playbackState.errorMessage == null && hudLabel == null && !useWebView) {
+        val showBufferingOverlay = !useWebView &&
+            playbackState.errorMessage == null &&
+            hudLabel == null &&
+            (playbackState.isBuffering || !hasPlaybackStarted) &&
+            !showControls
+
+        if (showBufferingOverlay) {
             val artwork = detail.posterUrl ?: detail.thumbUrl
             Box(
                 modifier = Modifier
@@ -602,6 +643,15 @@ fun PlayerScreen(
                     Text(strings.playerErrorFallback, color = Color.White, style = MaterialTheme.typography.bodyMedium)
                     Text(err, color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodySmall, maxLines = 3)
                     Row(horizontalArrangement = Arrangement.spacedBy(dimens.space8)) {
+                        Button(
+                            onClick = {
+                                playbackState = playbackState.copy(errorMessage = null, isBuffering = true)
+                                hasPlaybackStarted = false
+                                retryToken++
+                            }
+                        ) {
+                            Text(strings.retry)
+                        }
                         if (!useWebView) {
                             Button(onClick = { useWebView = true }) {
                                 Text(strings.playerSwitchToWebView)

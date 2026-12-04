@@ -260,7 +260,8 @@ data class AppStrings(
     val providerTabStremio: String,
     val providerTabAdult: String,
     val providerManageBtn: String,
-    val repoSearchHint: String
+    val repoSearchHint: String,
+    val retry: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -493,7 +494,8 @@ val VietnameseStrings = AppStrings(
     providerTabStremio = "Stremio",
     providerTabAdult = "18+",
     providerManageBtn = "Quản lý nguồn",
-    repoSearchHint = "Tìm kiếm nguồn trong kho..."
+    repoSearchHint = "Tìm kiếm nguồn trong kho...",
+    retry = "Thử lại"
 )
 
 val EnglishStrings = AppStrings(
@@ -726,7 +728,8 @@ val EnglishStrings = AppStrings(
     providerTabStremio = "Stremio",
     providerTabAdult = "18+",
     providerManageBtn = "Manage Sources",
-    repoSearchHint = "Search plugins in repository..."
+    repoSearchHint = "Search plugins in repository...",
+    retry = "Retry"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }
