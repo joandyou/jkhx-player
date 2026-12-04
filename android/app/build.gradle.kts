@@ -67,6 +67,7 @@ android {
             excludes += listOf(
                 "META-INF/INDEX.LIST",
                 "META-INF/io.netty.versions.properties",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
                 "org/bouncycastle/pqc/**",
                 "org/bouncycastle/x509/*.properties"
             )
