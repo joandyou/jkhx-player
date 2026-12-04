@@ -628,27 +628,21 @@ fun PlayerScreen(
                                 }
                             }
                         }
-                    } else if (
-                        playbackState.cacheSpeedBytesPerSec > 0L ||
-                        playbackState.bufferedBytes > 0L ||
-                        playbackState.bufferPercent in 1..99
-                    ) {
+                    } else {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (playbackState.cacheSpeedBytesPerSec > 0L) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color.White.copy(alpha = 0.14f)
-                                ) {
-                                    Text(
-                                        text = "↓ ${formatTransferSpeed(playbackState.cacheSpeedBytesPerSec)}",
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "↓ ${formatTransferSpeed(playbackState.cacheSpeedBytesPerSec)}",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
                             }
                             if (playbackState.bufferedBytes > 0L) {
                                 Surface(

@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import UIKit
 import AVFoundation
 import Metal
@@ -156,6 +157,10 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private var bufferedBytes: Int64 = 0
     private var bufferPercent: Int32 = 0
     private var lastBufferNotifyTime: TimeInterval = 0
+    private var streamStartRxBytes: UInt64 = 0
+    private var lastSampleRxBytes: UInt64 = 0
+    private var lastSampleRxTime: TimeInterval = 0
+    private var lastPollStatsTime: TimeInterval = 0
 
     private var aspectMode: String = "fit"
     private var volumePercent: Double = 100.0
@@ -417,7 +422,10 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                 if let handle { activeHandle = handle }
                 if destroyed || handle == nil { break }
 
-                guard let eventPtr = mpv_wait_event(handle, 0.25) else { continue }
+                guard let eventPtr = mpv_wait_event(handle, 0.25) else {
+                    self.pollBufferStatsIfNeeded(handle: handle)
+                    continue
+                }
                 let event = eventPtr.pointee
 
                 switch event.event_id {
@@ -437,6 +445,11 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                     self.cacheSpeedBytesPerSec = 0
                     self.bufferedBytes = 0
                     self.bufferPercent = 0
+                    let rx = self.readDeviceRxBytes()
+                    self.streamStartRxBytes = rx
+                    self.lastSampleRxBytes = rx
+                    self.lastSampleRxTime = Date().timeIntervalSince1970
+                    self.lastPollStatsTime = 0
                     self.notifyBufferStats(force: true)
                     self.notifyState()
                 case MPV_EVENT_FILE_LOADED, MPV_EVENT_PLAYBACK_RESTART:
@@ -474,6 +487,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                 default:
                     break
                 }
+                self.pollBufferStatsIfNeeded(handle: handle)
             }
             if let h = activeHandle {
                 mpv_terminate_destroy(h)
@@ -537,6 +551,62 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         default:
             break
         }
+    }
+
+    private func readDeviceRxBytes() -> UInt64 {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>? = nil
+        guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return 0 }
+        defer { freeifaddrs(ifaddr) }
+        var total: UInt64 = 0
+        var ptr: UnsafeMutablePointer<ifaddrs>? = firstAddr
+        while let current = ptr {
+            let iface = current.pointee
+            if let addr = iface.ifa_addr, addr.pointee.sa_family == UInt8(AF_LINK),
+               let namePtr = iface.ifa_name,
+               let dataPtr = iface.ifa_data {
+                let name = String(cString: namePtr)
+                if name.hasPrefix("en") || name.hasPrefix("pdp_ip") {
+                    let data = dataPtr.assumingMemoryBound(to: if_data.self).pointee
+                    total &+= UInt64(data.ifi_ibytes)
+                }
+            }
+            ptr = iface.ifa_next
+        }
+        return total
+    }
+
+    private func pollBufferStatsIfNeeded(handle: OpaquePointer) {
+        guard isBuffering else { return }
+        let now = Date().timeIntervalSince1970
+        guard (now - lastPollStatsTime) >= 0.45 else { return }
+        lastPollStatsTime = now
+
+        var mpvSpeed: Int64 = 0
+        mpv_get_property(handle, "cache-speed", MPV_FORMAT_INT64, &mpvSpeed)
+        var mpvFwBytes: Int64 = 0
+        mpv_get_property(handle, "demuxer-cache-state/fw-bytes", MPV_FORMAT_INT64, &mpvFwBytes)
+        var mpvBufPct: Int64 = 0
+        mpv_get_property(handle, "cache-buffering-state", MPV_FORMAT_INT64, &mpvBufPct)
+
+        let curRx = readDeviceRxBytes()
+        if lastSampleRxTime <= 0 {
+            streamStartRxBytes = curRx
+            lastSampleRxBytes = curRx
+            lastSampleRxTime = now
+        }
+        let dt = max(0.1, now - lastSampleRxTime)
+        let deltaRx = curRx >= lastSampleRxBytes ? (curRx - lastSampleRxBytes) : 0
+        let osSpeed = Int64(Double(deltaRx) / dt)
+        let osDownloaded = curRx >= streamStartRxBytes ? Int64(curRx - streamStartRxBytes) : 0
+        lastSampleRxBytes = curRx
+        lastSampleRxTime = now
+
+        cacheSpeedBytesPerSec = mpvSpeed > 0 ? mpvSpeed : max(0, osSpeed)
+        bufferedBytes = mpvFwBytes > 0 ? mpvFwBytes : max(0, osDownloaded)
+        if mpvBufPct > 0 {
+            bufferPercent = Int32(min(100, mpvBufPct))
+        }
+        notifyBufferStats(force: true)
     }
 
     private func notifyBufferStats(force: Bool = false) {
