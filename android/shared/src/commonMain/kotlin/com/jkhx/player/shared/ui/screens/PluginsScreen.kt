@@ -1,43 +1,58 @@
 package com.jkhx.player.shared.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -72,6 +87,7 @@ import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.logging.JkhxLogger
 import com.jkhx.player.shared.ui.components.EmptyStateCard
 import com.jkhx.player.shared.ui.components.JkhxAsyncImage
+import com.jkhx.player.shared.ui.components.glass.jkhxPlayerGlass
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.PluginCategoryAdult
 import com.jkhx.player.shared.ui.theme.PluginCategoryComic
@@ -95,17 +111,26 @@ fun PluginsScreen(
     val pluginManager = container.pluginManager
 
     val updateCounter by pluginManager.pluginsUpdateCounter.collectAsState()
+    val showAdult by container.showAdult.collectAsState()
     var selectedTab by remember { mutableStateOf(0) }
     var repositories by remember { mutableStateOf<List<RepositoryEntity>>(emptyList()) }
     var installedPlugins by remember { mutableStateOf<List<InstalledPluginRecord>>(emptyList()) }
     var stremioAddons by remember { mutableStateOf<List<StremioAddonEntity>>(emptyList()) }
     var isBusy by remember { mutableStateOf(false) }
+    var installingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
 
     var showAddRepoDialog by remember { mutableStateOf(false) }
     var showAddStremioDialog by remember { mutableStateOf(false) }
     var browsingRepo by remember { mutableStateOf<Pair<String, RepositoryManifest>?>(null) }
     var editingDomainPlugin by remember { mutableStateOf<InstalledPluginRecord?>(null) }
+
+    val visibleInstalledPlugins = remember(installedPlugins, showAdult) {
+        if (showAdult) installedPlugins
+        else installedPlugins.filter { record ->
+            !isAdultManifest(record.manifest) && !pluginManager.isAdultProvider(record.manifest.id)
+        }
+    }
 
     fun refreshAll() {
         scope.launch {
@@ -119,10 +144,14 @@ fun PluginsScreen(
         refreshAll()
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .statusBarsPadding()
     ) {
         Row(
@@ -251,13 +280,13 @@ fun PluginsScreen(
                 item {
                     Spacer(modifier = Modifier.height(dimens.space8))
                     Text(
-                        text = "${strings.installedPluginsSection} (${installedPlugins.size})",
+                        text = "${strings.installedPluginsSection} (${visibleInstalledPlugins.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
 
-                if (installedPlugins.isEmpty()) {
+                if (visibleInstalledPlugins.isEmpty()) {
                     item {
                         Text(
                             text = strings.noInstalledPlugins,
@@ -266,7 +295,7 @@ fun PluginsScreen(
                         )
                     }
                 } else {
-                    items(installedPlugins, key = { it.manifest.id }) { record ->
+                    items(visibleInstalledPlugins, key = { it.manifest.id }) { record ->
                         InstalledPluginCard(
                             record = record,
                             onToggle = { enabled ->
@@ -400,22 +429,24 @@ fun PluginsScreen(
         )
     }
 
-    browsingRepo?.let { (repoUrl, manifest) ->
-        RepoBrowserDialog(
-            repoUrl = repoUrl,
-            manifest = manifest,
-            pluginManager = pluginManager,
-            onInstallScraper = { scraper ->
-                scope.launch {
-                    isBusy = true
-                    val ok = pluginManager.installScraper(repoUrl, scraper)
-                    statusBanner = if (ok) "${strings.installed}: ${scraper.name}" else "${strings.errorPrefix}: ${scraper.name}"
-                    refreshAll()
-                    isBusy = false
-                }
-            },
-            onDismiss = { browsingRepo = null }
-        )
+    RepoBrowserBottomSheet(
+        visible = browsingRepo != null,
+        manifest = browsingRepo?.second,
+        pluginManager = pluginManager,
+        showAdult = showAdult,
+        installingIds = installingIds,
+        onInstallScraper = { scraper ->
+            val repoUrl = browsingRepo?.first ?: return@RepoBrowserBottomSheet
+            scope.launch {
+                installingIds = installingIds + scraper.id
+                val ok = pluginManager.installScraper(repoUrl, scraper)
+                statusBanner = if (ok) "${strings.installed}: ${scraper.name}" else "${strings.errorPrefix}: ${scraper.name}"
+                refreshAll()
+                installingIds = installingIds - scraper.id
+            }
+        },
+        onDismiss = { browsingRepo = null }
+    )
     }
 }
 
@@ -680,66 +711,361 @@ private fun UrlInputDialog(
     )
 }
 
+private fun isAdultManifest(manifest: PluginManifest): Boolean {
+    return manifest.isAdult || manifest.categoryType.equals("adult", ignoreCase = true)
+}
+
+private enum class RepoCategoryFilter {
+    ALL, MOVIE, STORY, LIVE, ADULT;
+
+    fun matches(scraper: PluginManifest): Boolean {
+        val norm = scraper.categoryType.lowercase().trim()
+        return when (this) {
+            ALL -> true
+            MOVIE -> !isAdultManifest(scraper) && norm != "comic" && norm != "novel" && norm != "live"
+            STORY -> !isAdultManifest(scraper) && (norm == "comic" || norm == "novel")
+            LIVE -> !isAdultManifest(scraper) && norm == "live"
+            ADULT -> isAdultManifest(scraper)
+        }
+    }
+}
+
 @Composable
-private fun RepoBrowserDialog(
-    repoUrl: String,
-    manifest: RepositoryManifest,
+private fun RepoBrowserBottomSheet(
+    visible: Boolean,
+    manifest: RepositoryManifest?,
     pluginManager: PluginManager,
+    showAdult: Boolean,
+    installingIds: Set<String>,
     onInstallScraper: (PluginManifest) -> Unit,
     onDismiss: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val dimens = SharedAppTheme.dimens
-    val scrapers = manifest.allScrapers
+    var searchQuery by remember(manifest) { mutableStateOf("") }
+    var selectedCategory by remember(manifest) { mutableStateOf(RepoCategoryFilter.ALL) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${manifest.name} (${scrapers.size})") },
-        text = {
-            LazyColumn(
+    val visibleScrapers = remember(manifest, showAdult) {
+        val all = manifest?.allScrapers.orEmpty()
+        if (showAdult) all else all.filterNot { isAdultManifest(it) }
+    }
+
+    val availableCategories = remember(visibleScrapers, showAdult) {
+        RepoCategoryFilter.entries.filter { cat ->
+            when (cat) {
+                RepoCategoryFilter.ALL -> true
+                RepoCategoryFilter.ADULT -> showAdult && visibleScrapers.any { cat.matches(it) }
+                else -> visibleScrapers.any { cat.matches(it) }
+            }
+        }
+    }
+
+    LaunchedEffect(availableCategories) {
+        if (selectedCategory !in availableCategories) {
+            selectedCategory = RepoCategoryFilter.ALL
+        }
+    }
+
+    val filteredScrapers = remember(visibleScrapers, selectedCategory, searchQuery) {
+        val q = searchQuery.trim()
+        visibleScrapers.filter { scraper ->
+            val matchCat = selectedCategory.matches(scraper)
+            val matchQuery = q.isBlank() ||
+                scraper.name.contains(q, ignoreCase = true) ||
+                scraper.id.contains(q, ignoreCase = true)
+            matchCat && matchQuery
+        }
+    }
+
+    val installedCount = remember(visibleScrapers, installingIds) {
+        visibleScrapers.count { pluginManager.isPluginInstalled(it.id) }
+    }
+
+    AnimatedVisibility(
+        visible = visible && manifest != null,
+        enter = fadeIn(),
+        exit = fadeOut()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.62f))
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+        ) {
+            Column(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(340.dp),
-                verticalArrangement = Arrangement.spacedBy(dimens.space8)
+                    .fillMaxHeight(0.84f)
+                    .jkhxPlayerGlass(shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .pointerInput(Unit) { detectTapGestures { } }
             ) {
-                items(scrapers, key = { it.id }) { scraper ->
-                    val isInstalled = pluginManager.isPluginInstalled(scraper.id)
-                    val installedVer = pluginManager.getInstalledVersion(scraper.id)
+                // Drag handle
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 10.dp)
+                        .size(width = 38.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.30f))
+                )
+
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = manifest?.name.orEmpty(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${visibleScrapers.size} ${strings.navPlugins.lowercase()} • $installedCount ${strings.installed.lowercase()}",
+                            color = Color.White.copy(alpha = 0.65f),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = strings.close, tint = Color.White)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Search bar
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            strings.repoSearchHint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Default.Clear, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.22f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Category filter chips
+                if (availableCategories.size > 1) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(ShapeTokens.SmallPill)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { onInstallScraper(scraper) }
-                            .padding(dimens.space10),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(scraper.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "v${scraper.version} • ${scraper.displayTypeLabel}",
-                                style = MaterialTheme.typography.bodySmall
+                        availableCategories.forEach { cat ->
+                            val count = if (cat == RepoCategoryFilter.ALL) {
+                                visibleScrapers.size
+                            } else {
+                                visibleScrapers.count { cat.matches(it) }
+                            }
+                            val label = when (cat) {
+                                RepoCategoryFilter.ALL -> "${strings.allSources} ($count)"
+                                RepoCategoryFilter.MOVIE -> "${strings.providerTabMovies} ($count)"
+                                RepoCategoryFilter.STORY -> "${strings.providerTabStories} ($count)"
+                                RepoCategoryFilter.LIVE -> "${strings.providerTabLive} ($count)"
+                                RepoCategoryFilter.ADULT -> "${strings.providerTabAdult} ($count)"
+                            }
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat },
+                                label = { Text(label) }
                             )
                         }
-                        val label = when {
-                            !isInstalled -> strings.install
-                            installedVer != scraper.version -> strings.update
-                            else -> strings.installed
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                // Plugins list
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filteredScrapers, key = { it.id }) { scraper ->
+                        val isInstalled = pluginManager.isPluginInstalled(scraper.id)
+                        val installedVer = pluginManager.getInstalledVersion(scraper.id)
+                        val isInstalling = scraper.id in installingIds
+                        val isUpToDate = isInstalled && installedVer == scraper.version
+                        val hasUpdate = isInstalled && installedVer != scraper.version
+
+                        val (catLabel, catColor) = when {
+                            isAdultManifest(scraper) -> strings.categoryAdult to PluginCategoryAdult
+                            scraper.categoryType.equals("live", ignoreCase = true) -> strings.categoryLive to PluginCategoryLive
+                            scraper.categoryType.equals("comic", ignoreCase = true) -> strings.categoryComic to PluginCategoryComic
+                            scraper.categoryType.equals("novel", ignoreCase = true) -> strings.categoryNovel to PluginCategoryNovel
+                            else -> strings.categoryMovie to PluginCategoryMovie
                         }
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isInstalled && installedVer == scraper.version) SuccessGreen else MaterialTheme.colorScheme.primary
-                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White.copy(alpha = 0.08f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = !isInstalling) { onInstallScraper(scraper) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(ShapeTokens.SmallPill)
+                                        .background(Color.White.copy(alpha = 0.10f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!scraper.effectiveIconUrl.isNullOrBlank()) {
+                                        JkhxAsyncImage(
+                                            url = scraper.effectiveIconUrl,
+                                            contentDescription = scraper.name,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Icon(Icons.Default.Extension, contentDescription = null, tint = catColor)
+                                    }
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = scraper.name,
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(ShapeTokens.Badge)
+                                                .background(catColor.copy(alpha = 0.24f))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = catLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = catColor
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "v${scraper.version}",
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                // Action Pill
+                                when {
+                                    isInstalling -> {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                    isUpToDate -> {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = SuccessGreen.copy(alpha = 0.18f)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = SuccessGreen,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = strings.installed,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = SuccessGreen,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                    hasUpdate -> {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
+                                        ) {
+                                            Text(
+                                                text = strings.update,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                    else -> {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.primary
+                                        ) {
+                                            Text(
+                                                text = strings.install,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(strings.close)
-            }
         }
-    )
+    }
 }

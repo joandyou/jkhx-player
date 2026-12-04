@@ -252,11 +252,15 @@ data class AppStrings(
     val providerSelectorTitle: String,
     val providerSelectorSearchHint: String,
     val providerTabMovies: String,
+    val providerTabAddon: String,
+    val providerTabStories: String,
     val providerTabComics: String,
     val providerTabNovels: String,
     val providerTabLive: String,
     val providerTabStremio: String,
-    val providerManageBtn: String
+    val providerTabAdult: String,
+    val providerManageBtn: String,
+    val repoSearchHint: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -417,7 +421,7 @@ val VietnameseStrings = AppStrings(
     readerListenTts = "Nghe đọc",
     readerStopTts = "Dừng đọc",
 
-    aiServicesSection = "Dịch vụ AI & Phụ đề",
+    aiServicesSection = "Phụ đề & Metadata",
     geminiApiKeyLabel = "Gemini API Key",
     geminiModelLabel = "Model Gemini",
     testConnection = "Test kết nối",
@@ -481,11 +485,15 @@ val VietnameseStrings = AppStrings(
     providerSelectorTitle = "Chọn nguồn nội dung",
     providerSelectorSearchHint = "Tìm nhanh tên nguồn...",
     providerTabMovies = "Phim",
+    providerTabAddon = "Addon",
+    providerTabStories = "Truyện",
     providerTabComics = "Truyện tranh",
     providerTabNovels = "Truyện chữ",
-    providerTabLive = "Trực tiếp",
+    providerTabLive = "Live",
     providerTabStremio = "Stremio",
-    providerManageBtn = "Quản lý nguồn"
+    providerTabAdult = "18+",
+    providerManageBtn = "Quản lý nguồn",
+    repoSearchHint = "Tìm kiếm nguồn trong kho..."
 )
 
 val EnglishStrings = AppStrings(
@@ -646,7 +654,7 @@ val EnglishStrings = AppStrings(
     readerListenTts = "Listen",
     readerStopTts = "Stop",
 
-    aiServicesSection = "AI Services & Subtitles",
+    aiServicesSection = "Subtitles & Metadata",
     geminiApiKeyLabel = "Gemini API Key",
     geminiModelLabel = "Gemini Model",
     testConnection = "Test Connection",
@@ -710,11 +718,15 @@ val EnglishStrings = AppStrings(
     providerSelectorTitle = "Select Content Source",
     providerSelectorSearchHint = "Filter sources...",
     providerTabMovies = "Movies",
+    providerTabAddon = "Addon",
+    providerTabStories = "Stories",
     providerTabComics = "Comics",
     providerTabNovels = "Novels",
     providerTabLive = "Live",
     providerTabStremio = "Stremio",
-    providerManageBtn = "Manage Sources"
+    providerTabAdult = "18+",
+    providerManageBtn = "Manage Sources",
+    repoSearchHint = "Search plugins in repository..."
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

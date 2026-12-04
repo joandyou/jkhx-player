@@ -84,13 +84,9 @@ fun AuxServicesSettingsScreen(
     var checkingServer by remember { mutableStateOf(false) }
     var serverHealthStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
-    var geminiKey by remember { mutableStateOf(container.getGeminiApiKey()) }
-    var geminiModel by remember { mutableStateOf(container.getGeminiModel()) }
     var openSubKey by remember { mutableStateOf(container.getOpenSubtitlesApiKey()) }
     var subdlKey by remember { mutableStateOf(container.getSubdlApiKey()) }
     var tmdbKey by remember { mutableStateOf(container.getTmdbApiKey()) }
-    var testingGemini by remember { mutableStateOf(false) }
-    var geminiTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     var ttsEndpoint by remember { mutableStateOf(container.getTtsGatewayEndpoint()) }
     var ttsKey by remember { mutableStateOf(container.getTtsGatewayApiKey()) }
@@ -154,13 +150,6 @@ fun AuxServicesSettingsScreen(
                     false to "${strings.serverOffline}$detail"
                 }
                 checkingServer = false
-            }
-        }
-        if (geminiKey.isNotBlank()) {
-            launch {
-                testingGemini = true
-                geminiTestResult = container.subtitleService.testGeminiConnection(geminiKey, geminiModel)
-                testingGemini = false
             }
         }
         if (tmdbKey.isNotBlank()) {
@@ -425,24 +414,13 @@ fun AuxServicesSettingsScreen(
                 }
             }
 
-            // Card 2: AI Services & Subtitles
+            // Card 2: Subtitles & Metadata
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = strings.aiServicesSection,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    ConnectionStatusBadge(
-                        isChecking = testingGemini,
-                        status = geminiTestResult,
-                        isConfigured = geminiKey.isNotBlank()
-                    )
-                }
+                Text(
+                    text = strings.aiServicesSection,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Spacer(modifier = Modifier.height(dimens.space8))
                 Box(
                     modifier = Modifier
@@ -455,65 +433,6 @@ fun AuxServicesSettingsScreen(
                             .padding(dimens.space16),
                         verticalArrangement = Arrangement.spacedBy(dimens.space10)
                     ) {
-                        OutlinedTextField(
-                            value = geminiKey,
-                            onValueChange = { geminiKey = it },
-                            label = { Text(strings.geminiApiKeyLabel) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                container.setGeminiApiKey(geminiKey)
-                                dismissKeyboard()
-                            }),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = geminiModel,
-                            onValueChange = { geminiModel = it },
-                            label = { Text(strings.geminiModelLabel) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                container.setGeminiModel(geminiModel)
-                                dismissKeyboard()
-                            }),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(dimens.space8),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    dismissKeyboard()
-                                    container.setGeminiApiKey(geminiKey)
-                                    container.setGeminiModel(geminiModel)
-                                    scope.launch {
-                                        testingGemini = true
-                                        geminiTestResult = container.subtitleService.testGeminiConnection(geminiKey, geminiModel)
-                                        testingGemini = false
-                                    }
-                                },
-                                enabled = !testingGemini,
-                                shape = ShapeTokens.Button
-                            ) {
-                                if (testingGemini) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Text(strings.testConnection)
-                                }
-                            }
-                            geminiTestResult?.let { (ok, msg) ->
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (ok) SuccessGreen else MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-
                         OutlinedTextField(
                             value = openSubKey,
                             onValueChange = { openSubKey = it },
@@ -609,8 +528,6 @@ fun AuxServicesSettingsScreen(
                         Button(
                             onClick = {
                                 dismissKeyboard()
-                                container.setGeminiApiKey(geminiKey)
-                                container.setGeminiModel(geminiModel)
                                 container.setOpenSubtitlesApiKey(openSubKey)
                                 container.setSubdlApiKey(subdlKey)
                                 container.setTmdbApiKey(tmdbKey)

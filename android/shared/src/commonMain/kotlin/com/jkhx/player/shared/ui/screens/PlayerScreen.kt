@@ -1067,34 +1067,9 @@ fun PlayerScreen(
                 }
             }
         },
-        canTranslateGemini = activeCues.isNotEmpty() && container.getGeminiApiKey().isNotBlank(),
+        canTranslateGemini = false,
         translatingStatus = translatingStatus,
-        onTranslateGemini = {
-            scope.launch {
-                subtitleError = null
-                runCatching {
-                    val translated = container.subtitleService.translateCuesWithGemini(
-                        cues = activeCues,
-                        targetLanguageName = if (container.language.value.code == "vi") "Vietnamese" else "English",
-                        apiKey = container.getGeminiApiKey(),
-                        model = container.getGeminiModel()
-                    ) { done, total ->
-                        translatingStatus = "${strings.playerTranslatingProgress}: $done/$total"
-                    }
-                    val srt = SharedSrtParser.formatSrt(translated)
-                    val path = container.subtitleService.saveSubtitleToCache(
-                        "gemini_${detail.slug}_${episode.id}.srt",
-                        srt
-                    )
-                    activeCues = translated
-                    lastSpokenCueIndex = -1
-                    controller?.addExternalSubtitle(path, "Gemini AI")
-                }.onFailure { err ->
-                    subtitleError = err.message
-                }
-                translatingStatus = null
-            }
-        },
+        onTranslateGemini = {},
         subtitleStyle = subtitleStyle,
         onStyleChange = { updated ->
             subtitleStyle = updated

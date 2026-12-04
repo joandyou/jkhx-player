@@ -318,6 +318,7 @@ fun HomeScreen(
         visible = showSourceSelector,
         providers = availableProviders,
         selectedProviderId = selectedProviderId,
+        showAdult = showAdult,
         onSelectProvider = { container.setSelectedProviderId(it) },
         onOpenPluginsClick = onOpenPluginsTab,
         onDismiss = { showSourceSelector = false }

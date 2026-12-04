@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,21 +59,21 @@ import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 
 private enum class SharedProviderCategoryTab {
-    ALL, MOVIE, COMIC, NOVEL, LIVE, STREMIO;
+    ALL, MOVIE, ADDON, STORY, LIVE, ADULT;
 
-    fun matches(record: InstalledPluginRecord): Boolean = when (this) {
-        ALL -> true
-        MOVIE -> {
-            val norm = record.manifest.categoryType.lowercase().trim()
-            !record.manifest.isStremioAddon && (
+    fun matches(record: InstalledPluginRecord): Boolean {
+        val norm = record.manifest.categoryType.lowercase().trim()
+        return when (this) {
+            ALL -> true
+            MOVIE -> !record.manifest.isStremioAddon && !record.manifest.isAdult && (
                 norm == "movie" || norm == "movie_tv" || norm.isBlank() ||
                     (norm != "comic" && norm != "novel" && norm != "live" && norm != "adult")
             )
+            ADDON -> record.manifest.isStremioAddon
+            STORY -> !record.manifest.isStremioAddon && (norm == "comic" || norm == "novel")
+            LIVE -> !record.manifest.isStremioAddon && norm == "live"
+            ADULT -> !record.manifest.isStremioAddon && (record.manifest.isAdult || norm == "adult")
         }
-        COMIC -> !record.manifest.isStremioAddon && record.manifest.categoryType.equals("comic", ignoreCase = true)
-        NOVEL -> !record.manifest.isStremioAddon && record.manifest.categoryType.equals("novel", ignoreCase = true)
-        LIVE -> !record.manifest.isStremioAddon && record.manifest.categoryType.equals("live", ignoreCase = true)
-        STREMIO -> record.manifest.isStremioAddon
     }
 }
 
@@ -81,6 +82,7 @@ fun SharedProviderSelectorModal(
     visible: Boolean,
     providers: List<InstalledPluginRecord>,
     selectedProviderId: String?,
+    showAdult: Boolean = false,
     onSelectProvider: (String?) -> Unit,
     onOpenPluginsClick: () -> Unit,
     onDismiss: () -> Unit
@@ -89,9 +91,19 @@ fun SharedProviderSelectorModal(
     var searchQuery by remember { mutableStateOf("") }
     var selectedTab by remember { mutableStateOf(SharedProviderCategoryTab.ALL) }
 
-    val availableTabs = remember(providers) {
+    val availableTabs = remember(providers, showAdult) {
         SharedProviderCategoryTab.entries.filter { tab ->
-            tab == SharedProviderCategoryTab.ALL || providers.any { tab.matches(it) }
+            when (tab) {
+                SharedProviderCategoryTab.ALL -> true
+                SharedProviderCategoryTab.ADULT -> showAdult && providers.any { tab.matches(it) }
+                else -> providers.any { tab.matches(it) }
+            }
+        }
+    }
+
+    LaunchedEffect(availableTabs) {
+        if (selectedTab !in availableTabs) {
+            selectedTab = SharedProviderCategoryTab.ALL
         }
     }
 
@@ -191,10 +203,10 @@ fun SharedProviderSelectorModal(
                             val label = when (tab) {
                                 SharedProviderCategoryTab.ALL -> strings.allSources
                                 SharedProviderCategoryTab.MOVIE -> strings.providerTabMovies
-                                SharedProviderCategoryTab.COMIC -> strings.providerTabComics
-                                SharedProviderCategoryTab.NOVEL -> strings.providerTabNovels
+                                SharedProviderCategoryTab.ADDON -> strings.providerTabAddon
+                                SharedProviderCategoryTab.STORY -> strings.providerTabStories
                                 SharedProviderCategoryTab.LIVE -> strings.providerTabLive
-                                SharedProviderCategoryTab.STREMIO -> strings.providerTabStremio
+                                SharedProviderCategoryTab.ADULT -> strings.providerTabAdult
                             }
                             FilterChip(
                                 selected = selectedTab == tab,
@@ -230,7 +242,7 @@ fun SharedProviderSelectorModal(
                         ProviderCardRow(
                             title = record.manifest.name,
                             subtitle = record.manifest.id,
-                            badge = if (record.manifest.isStremioAddon) strings.providerTabStremio else null,
+                            badge = if (record.manifest.isStremioAddon) strings.providerTabAddon else null,
                             selected = selectedProviderId == record.manifest.id,
                             onClick = {
                                 onSelectProvider(record.manifest.id)
