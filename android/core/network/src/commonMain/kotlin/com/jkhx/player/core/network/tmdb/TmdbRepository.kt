@@ -5,6 +5,7 @@ import com.jkhx.player.core.model.MovieDetail
 import com.jkhx.player.core.model.MovieItem
 import com.jkhx.player.core.network.createPlatformHttpClient
 import com.jkhx.player.core.network.currentTimeMillis
+import com.jkhx.player.core.network.encodeUrlComponent
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -497,10 +498,14 @@ class TmdbRepository(
         }
     }
 
-    private suspend fun fetchHttpStringDetailed(url: String): Pair<String?, TmdbError?> {
+    private suspend fun fetchHttpStringDetailed(url: String, bearerToken: String? = null): Pair<String?, TmdbError?> {
         return try {
             val resp = client.get(url) {
                 header("User-Agent", "Mozilla/5.0 (Linux; Android 14) JkhxPlayer/1.0")
+                header("Accept", "application/json")
+                if (!bearerToken.isNullOrBlank()) {
+                    header("Authorization", "Bearer $bearerToken")
+                }
             }
             val body = resp.bodyAsText()
             when {
@@ -525,6 +530,18 @@ class TmdbRepository(
         if (activeKey.isBlank()) {
             println("TmdbRepository: TMDB API Key is missing")
             return null to TmdbError.MissingApiKey
+        }
+        if (activeKey.startsWith("eyJ")) {
+            val cleanEndpoint = endpoint.trimStart('/')
+            val query = params.entries.joinToString("&") { (k, v) ->
+                "${encodeUrlComponent(k)}=${encodeUrlComponent(v)}"
+            }
+            val url = if (query.isNotEmpty()) {
+                "https://api.themoviedb.org/3/$cleanEndpoint?$query"
+            } else {
+                "https://api.themoviedb.org/3/$cleanEndpoint"
+            }
+            return fetchHttpStringDetailed(url, bearerToken = activeKey)
         }
         val directUrl = TmdbConfig.buildApiUrl(endpoint, params)
         return fetchHttpStringDetailed(directUrl)

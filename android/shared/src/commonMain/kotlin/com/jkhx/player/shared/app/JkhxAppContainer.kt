@@ -3,6 +3,7 @@ package com.jkhx.player.shared.app
 import com.jkhx.player.core.database.AppDatabase
 import com.jkhx.player.core.network.createPlatformHttpClient
 import com.jkhx.player.core.network.tmdb.TmdbConfig
+import com.jkhx.player.core.network.tmdb.TmdbRepository
 import com.jkhx.player.plugin.manager.PluginManager
 import com.jkhx.player.shared.diagnostics.getPlatformDatabase
 import com.jkhx.player.shared.logging.JkhxLogger
@@ -83,6 +84,10 @@ class JkhxAppContainer private constructor() {
 
     val ttsGatewayClient: SharedTtsGatewayClient = SharedTtsGatewayClient(
         httpClient = imageHttpClient
+    )
+
+    val tmdbRepository: TmdbRepository = TmdbRepository(
+        client = imageHttpClient
     )
 
     init {
