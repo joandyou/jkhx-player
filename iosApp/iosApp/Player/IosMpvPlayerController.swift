@@ -181,9 +181,12 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         setupMpv()
         view.onDrawableSizeChanged = { [weak self] in
             self?.commandQueue.async { [weak self] in
-                guard let self, let handle = self.mpv, !self.isDestroyed else { return }
-                self.sendCommand(handle, ["osd-overlay", "1", "ass-events", ""])
-                self.applyAspect(handle, mode: self.aspectMode)
+                guard let self = self, !self.isDestroyed, let handle = self.mpv else { return }
+                self.forceViewportRefresh(handle)
+            }
+            self?.commandQueue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self = self, !self.isDestroyed, let handle = self.mpv else { return }
+                self.forceViewportRefresh(handle)
             }
         }
     }
@@ -676,6 +679,13 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
             mpv_set_property(handle, "panscan", MPV_FORMAT_DOUBLE, &panscan)
             mpv_set_property_string(handle, "video-aspect-override", "-1")
         }
+    }
+
+    private func forceViewportRefresh(_ handle: OpaquePointer) {
+        var nudge = aspectMode.lowercased() == "fill" ? 0.999 : 0.001
+        mpv_set_property(handle, "panscan", MPV_FORMAT_DOUBLE, &nudge)
+        applyAspect(handle, mode: aspectMode)
+        sendCommand(handle, ["osd-overlay", "1", "ass-events", ""])
     }
 
     func destroy() {
