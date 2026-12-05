@@ -266,7 +266,8 @@ data class AppStrings(
     val addAddonShort: String,
     val discoverTitle: String,
     val recentSearches: String,
-    val clearHistory: String
+    val clearHistory: String,
+    val quickCategoriesTitle: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -505,7 +506,8 @@ val VietnameseStrings = AppStrings(
     addAddonShort = "Thêm Addon",
     discoverTitle = "Khám phá",
     recentSearches = "Tìm kiếm gần đây",
-    clearHistory = "Xóa"
+    clearHistory = "Xóa",
+    quickCategoriesTitle = "Bạn đang quan tâm gì?"
 )
 
 val EnglishStrings = AppStrings(
@@ -744,7 +746,8 @@ val EnglishStrings = AppStrings(
     addAddonShort = "Add Addon",
     discoverTitle = "Discover",
     recentSearches = "Recent Searches",
-    clearHistory = "Clear"
+    clearHistory = "Clear",
+    quickCategoriesTitle = "What are you interested in?"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

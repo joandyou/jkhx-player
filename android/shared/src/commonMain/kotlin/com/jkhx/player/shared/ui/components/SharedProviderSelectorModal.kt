@@ -225,19 +225,6 @@ fun SharedProviderSelectorModal(
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    item(key = "__all_sources__") {
-                        ProviderCardRow(
-                            title = strings.allSources,
-                            subtitle = "${providers.size}",
-                            badge = null,
-                            selected = selectedProviderId == null,
-                            onClick = {
-                                onSelectProvider(null)
-                                onDismiss()
-                            }
-                        )
-                    }
-
                     items(filteredProviders, key = { it.manifest.id }) { record ->
                         ProviderCardRow(
                             title = record.manifest.name,

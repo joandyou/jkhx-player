@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,9 +26,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
@@ -36,6 +40,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,11 +69,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jkhx.player.core.database.entity.HistoryEntity
 import com.jkhx.player.core.model.HomeSection
+import com.jkhx.player.core.model.MenuItem
 import com.jkhx.player.core.model.MovieItem
 import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.logging.JkhxLogger
@@ -79,6 +88,7 @@ import com.jkhx.player.shared.ui.components.SkeletonRow
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -106,6 +116,13 @@ fun HomeScreen(
     val historyList by (historyFlow?.collectAsState(initial = emptyList()) ?: remember { mutableStateOf(emptyList()) })
 
     var sections by remember { mutableStateOf<List<HomeSection>>(emptyList()) }
+    var quickCategories by remember { mutableStateOf<List<HomeSection>>(emptyList()) }
+    var menuItems by remember { mutableStateOf<List<MenuItem>>(emptyList()) }
+    var selectedMenuIndex by remember { mutableIntStateOf(0) }
+    var expandedMenuIndex by remember { mutableStateOf<Int?>(null) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    val listState = rememberLazyListState()
+
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showSourceSelector by remember { mutableStateOf(false) }
@@ -118,36 +135,70 @@ fun HomeScreen(
         }
     }
 
-    fun loadHomeFeed() {
-        scope.launch {
+    val effectiveProviderId = remember(selectedProviderId, availableProviders) {
+        val current = selectedProviderId?.takeIf { id ->
+            availableProviders.any { it.manifest.id == id }
+        }
+        current ?: availableProviders.firstOrNull()?.manifest?.id
+    }
+
+    LaunchedEffect(effectiveProviderId, selectedProviderId) {
+        if (effectiveProviderId != null && effectiveProviderId != selectedProviderId) {
+            container.setSelectedProviderId(effectiveProviderId)
+        }
+    }
+
+    fun loadHomeFeed(forceRefresh: Boolean = false) {
+        loadJob?.cancel()
+        val targetId = effectiveProviderId
+        if (targetId.isNullOrBlank()) {
+            sections = emptyList()
+            quickCategories = emptyList()
+            menuItems = emptyList()
+            selectedMenuIndex = 0
+            expandedMenuIndex = null
+            isLoading = false
+            return
+        }
+        loadJob = scope.launch {
             isLoading = true
             errorMessage = null
+            sections = emptyList()
+            quickCategories = emptyList()
+            menuItems = emptyList()
+            selectedMenuIndex = 0
+            expandedMenuIndex = null
+
             val collected = mutableListOf<HomeSection>()
             runCatching {
-                val targetId = selectedProviderId
-                if (targetId.isNullOrBlank()) {
-                    pluginManager.getHomeFeed().collect { sec ->
-                        val filteredItems = if (showAdult) sec.items else sec.items.filter { item ->
-                            val pid = item.providerId.orEmpty()
-                            pid.isBlank() || !pluginManager.isAdultProvider(pid)
-                        }
-                        if (filteredItems.isNotEmpty()) {
-                            collected.add(sec.copy(items = filteredItems))
-                            sections = collected.toList()
-                        }
-                    }
+                val plugin = pluginManager.getPlugin(targetId)
+                    ?: error("Plugin $targetId not loaded")
+                val home = plugin.getHome()
+                home.sections.forEach { sec ->
+                    val mapped = sec.copy(items = sec.items.map {
+                        if (it.providerId.isNullOrBlank()) it.copy(providerId = plugin.id) else it
+                    })
+                    if (mapped.items.isNotEmpty()) collected.add(mapped)
+                }
+                sections = collected.toList()
+                quickCategories = if (home.quickCategories.isNotEmpty()) {
+                    home.quickCategories
                 } else {
-                    val plugin = pluginManager.getPlugin(targetId)
-                    if (plugin != null) {
-                        val home = plugin.getHome()
-                        home.sections.forEach { sec ->
-                            val mapped = sec.copy(items = sec.items.map {
-                                if (it.providerId.isNullOrBlank()) it.copy(providerId = plugin.id) else it
-                            })
-                            if (mapped.items.isNotEmpty()) collected.add(mapped)
-                        }
+                    collected.toList()
+                }
+
+                val remoteMenu = runCatching { plugin.getMenu(forceRefresh = forceRefresh) }.getOrNull()
+                menuItems = if (!remoteMenu.isNullOrEmpty()) {
+                    remoteMenu
+                } else {
+                    collected.map { sec ->
+                        MenuItem(
+                            title = sec.title,
+                            isDropdown = false,
+                            type = sec.type,
+                            slug = sec.slug
+                        )
                     }
-                    sections = collected.toList()
                 }
             }.onFailure { err ->
                 JkhxLogger.warn("App", "Home feed error: ${err.message}")
@@ -160,20 +211,26 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(pluginsCounter, selectedProviderId, showAdult) {
-        if (availableProviders.isNotEmpty()) {
-            loadHomeFeed()
+    LaunchedEffect(pluginsCounter, effectiveProviderId, showAdult) {
+        if (availableProviders.isNotEmpty() && !effectiveProviderId.isNullOrBlank()) {
+            loadHomeFeed(forceRefresh = false)
         } else {
+            loadJob?.cancel()
             sections = emptyList()
+            quickCategories = emptyList()
+            menuItems = emptyList()
         }
     }
 
-    val activeSourceName = selectedProviderId?.let { pluginManager.getPluginName(it) } ?: strings.allSources
+    val activeSourceName = effectiveProviderId?.let { pluginManager.getPluginName(it) } ?: strings.selectSource
     val heroItems = remember(sections) {
         sections.flatMap { it.items }
             .filter { !it.posterUrl.isNullOrBlank() || !it.thumbUrl.isNullOrBlank() }
             .distinctBy { it.slug }
             .take(7)
+    }
+    val effectiveQuickCategories = remember(quickCategories, sections) {
+        if (quickCategories.isNotEmpty()) quickCategories else sections
     }
 
     Column(
@@ -257,7 +314,7 @@ fun HomeScreen(
                 }
 
                 IconButton(
-                    onClick = { loadHomeFeed() },
+                    onClick = { loadHomeFeed(forceRefresh = true) },
                     enabled = !isLoading,
                     modifier = Modifier.size(36.dp)
                 ) {
@@ -275,7 +332,111 @@ fun HomeScreen(
             }
         }
 
+        // Category Menu Bar (matching Android)
+        if (menuItems.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = dimens.space16, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                itemsIndexed(menuItems) { index, menuItem ->
+                    val isSelected = selectedMenuIndex == index
+                    if (menuItem.hasDropdown) {
+                        Box {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        expandedMenuIndex = if (expandedMenuIndex == index) null else index
+                                    }
+                                    .padding(horizontal = 3.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = menuItem.title,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else semantic.subText
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = null,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else semantic.subText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = expandedMenuIndex == index,
+                                onDismissRequest = { expandedMenuIndex = null },
+                                modifier = Modifier
+                                    .heightIn(max = 360.dp)
+                                    .background(MaterialTheme.colorScheme.surface)
+                            ) {
+                                menuItem.actualItems.forEach { subItem ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = subItem.displayTitle,
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        onClick = {
+                                            expandedMenuIndex = null
+                                            selectedMenuIndex = index
+                                            effectiveProviderId?.let { pid ->
+                                                onOpenMovieList(pid, subItem.displayTitle, menuItem.categoryType, subItem.slug)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    selectedMenuIndex = index
+                                    if (menuItem.slug == "home" || menuItem.slug.isNullOrBlank()) {
+                                        scope.launch { listState.animateScrollToItem(0) }
+                                    } else {
+                                        val matchingIdx = sections.indexOfFirst {
+                                            it.title.equals(menuItem.title, ignoreCase = true) ||
+                                                (!it.slug.isNullOrBlank() && it.slug.equals(menuItem.slug, ignoreCase = true))
+                                        }
+                                        if (matchingIdx >= 0) {
+                                            val headerOffset = (if (heroItems.isNotEmpty()) 1 else 0) +
+                                                (if (effectiveQuickCategories.isNotEmpty()) 1 else 0) +
+                                                (if (historyList.isNotEmpty()) 1 else 0)
+                                            scope.launch {
+                                                listState.animateScrollToItem(headerOffset + matchingIdx)
+                                            }
+                                        } else {
+                                            effectiveProviderId?.let { pid ->
+                                                onOpenMovieList(pid, menuItem.title, menuItem.categoryType, menuItem.slug)
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 3.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = menuItem.title,
+                                fontSize = 14.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else semantic.subText
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(dimens.space16)
@@ -296,9 +457,33 @@ fun HomeScreen(
                         HeroBannerCarousel(
                             items = heroItems,
                             onItemClick = { hero ->
-                                val pid = hero.providerId ?: selectedProviderId
+                                val pid = hero.providerId ?: effectiveProviderId
                                 if (!pid.isNullOrBlank()) {
                                     onOpenDetail(pid, hero.slug, hero.name, hero.posterUrl ?: hero.thumbUrl)
+                                }
+                            }
+                        )
+                    }
+                }
+
+                if (effectiveQuickCategories.isNotEmpty()) {
+                    item(key = "quick_categories") {
+                        QuickCategoriesSection(
+                            sections = effectiveQuickCategories,
+                            onCategoryClick = { sec ->
+                                val pid = effectiveProviderId
+                                if (!pid.isNullOrBlank() && !sec.slug.isNullOrBlank()) {
+                                    onOpenMovieList(pid, sec.title, sec.type, sec.slug)
+                                } else {
+                                    val matchingIdx = sections.indexOfFirst { it.title == sec.title }
+                                    if (matchingIdx >= 0) {
+                                        val headerOffset = (if (heroItems.isNotEmpty()) 1 else 0) +
+                                            1 +
+                                            (if (historyList.isNotEmpty()) 1 else 0)
+                                        scope.launch {
+                                            listState.animateScrollToItem(headerOffset + matchingIdx)
+                                        }
+                                    }
                                 }
                             }
                         )
@@ -329,7 +514,7 @@ fun HomeScreen(
                             title = strings.noFeedTitle,
                             subtitle = errorMessage ?: strings.noFeedSubtitle,
                             actionLabel = strings.reload,
-                            onAction = { loadHomeFeed() }
+                            onAction = { loadHomeFeed(forceRefresh = true) }
                         )
                     }
                 } else {
@@ -337,7 +522,7 @@ fun HomeScreen(
                         items = sections,
                         key = { "${it.title}_${it.slug}_${it.items.firstOrNull()?.slug}" }
                     ) { section ->
-                        val sectionProviderId = section.items.firstOrNull()?.providerId ?: selectedProviderId
+                        val sectionProviderId = section.items.firstOrNull()?.providerId ?: effectiveProviderId
                         val canSeeMore = !section.slug.isNullOrBlank() && !sectionProviderId.isNullOrBlank()
                         Column(verticalArrangement = Arrangement.spacedBy(dimens.space10)) {
                             SectionHeader(
@@ -365,7 +550,7 @@ fun HomeScreen(
                                     PosterCard(
                                         item = item,
                                         onClick = {
-                                            val pid = item.providerId ?: selectedProviderId
+                                            val pid = item.providerId ?: effectiveProviderId
                                             if (!pid.isNullOrBlank()) {
                                                 onOpenDetail(pid, item.slug, item.name, item.posterUrl ?: item.thumbUrl)
                                             }
@@ -383,12 +568,78 @@ fun HomeScreen(
     SharedProviderSelectorModal(
         visible = showSourceSelector,
         providers = availableProviders,
-        selectedProviderId = selectedProviderId,
+        selectedProviderId = effectiveProviderId,
         showAdult = showAdult,
         onSelectProvider = { container.setSelectedProviderId(it) },
         onOpenPluginsClick = onOpenPluginsTab,
         onDismiss = { showSourceSelector = false }
     )
+}
+
+@Composable
+private fun QuickCategoriesSection(
+    sections: List<HomeSection>,
+    onCategoryClick: (HomeSection) -> Unit
+) {
+    if (sections.isEmpty()) return
+    val strings = LocalAppStrings.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Text(
+            text = strings.quickCategoriesTitle,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+        )
+
+        val categoryGradients = listOf(
+            listOf(Color(0xFFE91E63), Color(0xFFC2185B)),
+            listOf(Color(0xFF5C6BC0), Color(0xFF3949AB)),
+            listOf(Color(0xFF009688), Color(0xFF00796B)),
+            listOf(Color(0xFFFF7043), Color(0xFFE64A19)),
+            listOf(Color(0xFF8E24AA), Color(0xFF6A1B9A)),
+            listOf(Color(0xFF0288D1), Color(0xFF01579B)),
+            listOf(Color(0xFF43A047), Color(0xFF2E7D32)),
+            listOf(Color(0xFFFB8C00), Color(0xFFEF6C00))
+        )
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            itemsIndexed(sections) { index, section ->
+                val gradientColors = categoryGradients[index % categoryGradients.size]
+                Surface(
+                    onClick = { onCategoryClick(section) },
+                    shape = ShapeTokens.Card,
+                    color = gradientColors[0],
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .background(Brush.horizontalGradient(gradientColors))
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = section.title,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
