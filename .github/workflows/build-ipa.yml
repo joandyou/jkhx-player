@@ -134,3 +134,5 @@ jobs:
         with:
           files: build/ios-ipa/*.ipa
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-') }}

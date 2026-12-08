@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -49,7 +50,7 @@ class AppUpdateManager private constructor(private val appContext: Context) {
     companion object {
         const val GITHUB_OWNER = "joandyou"
         const val GITHUB_REPO = "jkhx-player"
-        private const val API_RELEASES_LATEST = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
+        private const val API_RELEASES_LIST = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases?per_page=15"
 
         @Volatile
         private var INSTANCE: AppUpdateManager? = null
@@ -106,7 +107,7 @@ class AppUpdateManager private constructor(private val appContext: Context) {
         _checkState.value = UpdateCheckResult.Checking
         try {
             val request = Request.Builder()
-                .url(API_RELEASES_LATEST)
+                .url(API_RELEASES_LIST)
                 .header("Accept", "application/vnd.github.v3+json")
                 .header("User-Agent", "JKHX-Player-App/${currentVersionName}")
                 .build()
@@ -131,18 +132,21 @@ class AppUpdateManager private constructor(private val appContext: Context) {
                     return@withContext result
                 }
 
-                val json = JSONObject(bodyStr)
-                val tagName = json.optString("tag_name", "").trim()
-                val title = json.optString("name", tagName)
-                val body = json.optString("body", "").trim()
-                val publishedAt = json.optString("published_at", "")
+                val releases = JSONArray(bodyStr)
+                var bestRelease: AppReleaseInfo? = null
 
-                val assets = json.optJSONArray("assets")
-                var apkUrl: String? = null
-                var apkFileName: String? = null
-                var apkSize: Long = 0L
+                for (rIdx in 0 until releases.length()) {
+                    val json = releases.optJSONObject(rIdx) ?: continue
+                    if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) continue
 
-                if (assets != null) {
+                    val tagName = json.optString("tag_name", "").trim()
+                    if (tagName.isBlank() || tagName.startsWith("ios-", ignoreCase = true)) continue
+
+                    val assets = json.optJSONArray("assets") ?: continue
+                    var apkUrl: String? = null
+                    var apkFileName: String? = null
+                    var apkSize = 0L
+
                     for (i in 0 until assets.length()) {
                         val asset = assets.optJSONObject(i) ?: continue
                         val name = asset.optString("name", "")
@@ -153,19 +157,15 @@ class AppUpdateManager private constructor(private val appContext: Context) {
                             break
                         }
                     }
-                }
 
-                if (apkUrl.isNullOrBlank()) {
-                    val result = UpdateCheckResult.UpToDate(currentVersionName)
-                    _checkState.value = result
-                    return@withContext result
-                }
+                    if (apkUrl.isNullOrBlank()) continue
 
-                val remoteVersionClean = tagName.removePrefix("v").removePrefix("V").trim()
-                val currentVersionClean = currentVersionName.removePrefix("v").removePrefix("V").trim()
+                    val remoteVersionClean = tagName.removePrefix("v").removePrefix("V").trim()
+                    val title = json.optString("name", tagName)
+                    val body = json.optString("body", "").trim()
+                    val publishedAt = json.optString("published_at", "")
 
-                if (isRemoteVersionNewer(remoteVersionClean, currentVersionClean)) {
-                    val releaseInfo = AppReleaseInfo(
+                    val candidate = AppReleaseInfo(
                         tagName = tagName,
                         versionName = remoteVersionClean,
                         title = title.ifBlank { "Bản cập nhật v$remoteVersionClean" },
@@ -175,7 +175,15 @@ class AppUpdateManager private constructor(private val appContext: Context) {
                         apkSizeBytes = apkSize,
                         publishedAt = publishedAt
                     )
-                    val result = UpdateCheckResult.UpdateAvailable(releaseInfo, currentVersionClean)
+
+                    if (bestRelease == null || isRemoteVersionNewer(candidate.versionName, bestRelease.versionName)) {
+                        bestRelease = candidate
+                    }
+                }
+
+                val currentVersionClean = currentVersionName.removePrefix("v").removePrefix("V").trim()
+                if (bestRelease != null && isRemoteVersionNewer(bestRelease.versionName, currentVersionClean)) {
+                    val result = UpdateCheckResult.UpdateAvailable(bestRelease, currentVersionClean)
                     _checkState.value = result
                     return@withContext result
                 } else {
