@@ -66,6 +66,8 @@ import com.jkhx.player.core.model.EpisodeStream
 import com.jkhx.player.core.model.MovieDetail
 import com.jkhx.player.core.model.MovieItem
 import com.jkhx.player.settings.DeviceDisplayMode
+import com.jkhx.player.ui.components.navbar.JellyFloatingBottomBar
+import com.jkhx.player.ui.components.navbar.JellyNavItem
 import com.jkhx.player.ui.screens.detail.DetailScreen
 import com.jkhx.player.ui.screens.favorites.FavoritesScreen
 import com.jkhx.player.ui.screens.history.WatchHistoryScreen
@@ -461,128 +463,32 @@ fun NuvioFloatingBottomBar(
     onNavigate: (Screen) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val selectedIndex = navItems.indexOfFirst { screen ->
-        if (screen == Screen.Search) {
+    val jellyItems = navItems.map { screen ->
+        val isSelected = if (screen == Screen.Search) {
             currentDestination == screen.route || currentDestination?.startsWith("search") == true
         } else {
             currentDestination == screen.route
         }
-    }.coerceAtLeast(0)
-
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = 340f
-        ),
-        label = "jellyPillMotion"
-    )
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(66.dp)
-            .frostedGlassSurface(
-                shape = RoundedCornerShape(33.dp),
-                containerColor = Color(0xFF14171D).copy(alpha = 0.88f),
-                elevation = 18.dp,
-                rimWidth = 0.85.dp
-            )
-    ) {
-        val count = navItems.size.coerceAtLeast(1)
-        val tabWidth = (maxWidth - 16.dp) / count
-
-        // 1. Lớp Indicator Viên Thạch Trượt Đàn Hồi (Jelly Spring Selection Pill) chuẩn Nuvio
-        Box(
-            modifier = Modifier
-                .padding(vertical = 7.dp)
-                .offset(x = 8.dp + tabWidth * animatedIndex + (tabWidth * 0.04f))
-                .width(tabWidth * 0.92f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(26.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                        )
-                    )
-                )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
-                        )
-                    ),
-                    shape = RoundedCornerShape(26.dp)
-                )
-        )
-
-        // 2. Hàng Tab Items
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            navItems.forEach { screen ->
-                val isSelected = if (screen == Screen.Search) {
-                    currentDestination == screen.route || currentDestination?.startsWith("search") == true
-                } else {
-                    currentDestination == screen.route
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(26.dp))
-                        .tvFocusableItem(cornerRadius = 26.dp, focusedScale = 1.05f)
-                        .clickable { onNavigate(screen) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        val iconColor = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.60f)
-                        val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.15f else 1.0f,
-                            animationSpec = spring(
-                                dampingRatio = 0.55f,
-                                stiffness = 380f
-                            ),
-                            label = "navIconScale"
-                        )
-
-                        Box(modifier = Modifier.scale(iconScale)) {
-                            when (screen) {
-                                Screen.Home -> Icon(Icons.Default.Home, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
-                                Screen.Search -> Icon(Icons.Default.Explore, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
-                                Screen.Favorites -> Icon(Icons.Default.Favorite, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
-                                Screen.Plugins -> Icon(Icons.Default.Extension, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
-                                Screen.Settings -> Icon(Icons.Default.Settings, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
-                                Screen.LocalLibrary -> Icon(Icons.Default.Folder, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Text(
-                            text = stringResource(screen.titleRes),
-                            fontSize = 10.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+        val icon = when (screen) {
+            Screen.Home -> Icons.Default.Home
+            Screen.Search -> Icons.Default.Explore
+            Screen.Favorites -> Icons.Default.Favorite
+            Screen.Plugins -> Icons.Default.Extension
+            Screen.Settings -> Icons.Default.Settings
+            Screen.LocalLibrary -> Icons.Default.Folder
         }
+        JellyNavItem(
+            label = stringResource(screen.titleRes),
+            icon = icon,
+            selected = isSelected,
+            onClick = { onNavigate(screen) }
+        )
     }
+
+    JellyFloatingBottomBar(
+        items = jellyItems,
+        modifier = modifier
+    )
 }
 
 @Composable

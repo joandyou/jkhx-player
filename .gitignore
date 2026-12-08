@@ -30,6 +30,7 @@ keystore.properties
 # Backups & Local internal documentation
 backups/
 .backupignore
+.agents/
 PROJECT_RULES.md
 AGENTS.md
 GEMINI.md
