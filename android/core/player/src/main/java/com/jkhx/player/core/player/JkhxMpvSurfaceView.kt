@@ -75,27 +75,28 @@ class JkhxMpvSurfaceView @JvmOverloads constructor(
         url: String,
         headers: Map<String, String> = emptyMap(),
         startPositionMs: Long = 0L,
-        proxyUrl: String? = null
+        proxyUrl: String? = null,
+        forceReload: Boolean = false
     ) {
         if (destroyed || url.isBlank()) return
         ensureInitialized()
 
         val requestKey = buildMediaRequestKey(url, headers, proxyUrl)
-        if (hasQueuedInitialMedia && requestKey == lastMediaRequestKey) {
+        if (!forceReload && hasQueuedInitialMedia && requestKey == lastMediaRequestKey) {
             return
         }
 
         val effectiveStartMs = if (startPositionMs > 0L) startPositionMs else pendingSeekMs.coerceAtLeast(0L)
-        pendingSeekMs = -1L
+        pendingSeekMs = if (effectiveStartMs > 0L) effectiveStartMs else -1L
 
         applyHeaders(headers)
         applyProxy(proxyUrl)
         runCatching {
             if (effectiveStartMs > 0L) {
                 val startSec = String.format(Locale.US, "+%.3f", effectiveStartMs / 1000.0)
-                mpv.setOptionString("start", startSec)
+                mpv.setPropertyString("start", startSec)
             } else {
-                mpv.setOptionString("start", "none")
+                mpv.setPropertyString("start", "none")
             }
         }
 
@@ -132,12 +133,25 @@ class JkhxMpvSurfaceView @JvmOverloads constructor(
     }
 
     private fun applyHeaders(headers: Map<String, String>) {
-        val raw = headers.entries
+        var userAgent: String? = null
+        var referrer: String? = null
+        val extraHeaders = mutableListOf<String>()
+        headers.entries
             .filter { it.key.isNotBlank() && it.value.isNotBlank() }
             .sortedWith(compareBy({ it.key.lowercase(Locale.ROOT) }, { it.value }))
-            .joinToString(separator = ",") { "${it.key}: ${it.value}" }
+            .forEach { (k, v) ->
+                val cleanKey = k.trim()
+                val cleanVal = v.trim()
+                when (cleanKey.lowercase(Locale.ROOT)) {
+                    "user-agent" -> userAgent = cleanVal
+                    "referer", "referrer" -> referrer = cleanVal
+                    else -> extraHeaders.add("$cleanKey: $cleanVal")
+                }
+            }
         runCatching {
-            mpv.setPropertyString("http-header-fields", raw)
+            mpv.setPropertyString("user-agent", userAgent ?: "")
+            mpv.setPropertyString("referrer", referrer ?: "")
+            mpv.setPropertyString("http-header-fields", extraHeaders.joinToString(separator = ","))
         }
     }
 
@@ -172,6 +186,18 @@ class JkhxMpvSurfaceView @JvmOverloads constructor(
         }.getOrDefault(false)
     }
 
+    fun hasLoadFailedNow(): Boolean {
+        if (!initialized || destroyed || !hasQueuedInitialMedia) return false
+        if (durationMs() > 0L || currentPositionMs() > 0L) return false
+        return runCatching {
+            val coreIdle = mpv.getPropertyBoolean("core-idle") == true
+            val pausedForCache = mpv.getPropertyBoolean("paused-for-cache") == true
+            val eof = mpv.getPropertyBoolean("eof-reached") == true
+            val paused = mpv.getPropertyBoolean("pause") == true
+            coreIdle && !pausedForCache && (eof || !paused)
+        }.getOrDefault(false)
+    }
+
     fun isEofReachedNow(): Boolean {
         if (!initialized || destroyed) return false
         return runCatching { mpv.getPropertyBoolean("eof-reached") == true }.getOrDefault(false)
@@ -194,8 +220,11 @@ class JkhxMpvSurfaceView @JvmOverloads constructor(
         if (targetMs < 0L || !initialized || destroyed) return
         if (durationMs() <= 0L) return
         pendingSeekMs = -1L
-        val seconds = targetMs.coerceAtLeast(0L) / 1000.0
-        runCatching { mpv.setPropertyDouble("time-pos", seconds) }
+        val cur = currentPositionMs()
+        if (cur < 2_000L || cur < targetMs - 3_000L) {
+            val seconds = targetMs.coerceAtLeast(0L) / 1000.0
+            runCatching { mpv.setPropertyDouble("time-pos", seconds) }
+        }
     }
 
     fun getVolumeNormalized(): Float {
@@ -412,6 +441,8 @@ class JkhxMpvSurfaceView @JvmOverloads constructor(
         mpv.setOptionString("ao", "audiotrack,opensles")
         mpv.setOptionString("audio-set-media-role", "yes")
         mpv.setOptionString("tls-verify", "no")
+        mpv.setOptionString("network-timeout", "30")
+        mpv.setOptionString("demuxer-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5")
         mpv.setOptionString("demuxer-max-bytes", "${64 * 1024 * 1024}")
         mpv.setOptionString("demuxer-max-back-bytes", "${32 * 1024 * 1024}")
         mpv.setOptionString("keep-open", "yes")

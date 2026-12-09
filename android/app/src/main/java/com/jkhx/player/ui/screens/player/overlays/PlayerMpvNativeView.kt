@@ -141,23 +141,29 @@ fun MpvStreamSyncEffect(
     currentSpeed: Float,
     settingsManager: SettingsManager,
     isDraggingOrSeeking: () -> Boolean,
+    reloadToken: Int = 0,
+    onMpvLoadError: (String) -> Unit = {},
     onProgressUpdate: (posMs: Long, durMs: Long, playing: Boolean, buffering: Boolean) -> Unit,
     onMpvTracksChanged: (List<SubtitleTrackOption>, List<AudioTrackOption>) -> Unit = { _, _ -> }
 ) {
-    LaunchedEffect(activeEngine, mpvView, resolvedStream?.url) {
+    LaunchedEffect(activeEngine, mpvView, resolvedStream?.url, reloadToken) {
         if (activeEngine != "mpv" || mpvView == null || resolvedStream == null) return@LaunchedEffect
         mpvView.loadMedia(
             url = resolvedStream.url,
             headers = resolvedStream.headers ?: emptyMap(),
             startPositionMs = pendingStartMs,
-            proxyUrl = buildProxyUrlForMpv(settingsManager)
+            proxyUrl = buildProxyUrlForMpv(settingsManager),
+            forceReload = (reloadToken > 0)
         )
         mpvView.setPlaybackSpeed(currentSpeed)
     }
 
-    LaunchedEffect(activeEngine, mpvView) {
+    LaunchedEffect(activeEngine, mpvView, resolvedStream?.url, reloadToken) {
         if (activeEngine != "mpv" || mpvView == null) return@LaunchedEffect
         var lastTrackSignature = ""
+        val loadStartTime = System.currentTimeMillis()
+        var hasReportedError = false
+        var consecutiveIdleCount = 0
         while (true) {
             mpvView.consumePendingSeekIfReady()
             val pos = if (!isDraggingOrSeeking()) mpvView.currentPositionMs() else -1L
@@ -165,6 +171,23 @@ fun MpvStreamSyncEffect(
             val playing = mpvView.isPlayingNow()
             val buffering = mpvView.isBufferingNow()
             onProgressUpdate(pos, dur, playing, buffering)
+
+            if (dur > 0L || pos > 0L) {
+                consecutiveIdleCount = 0
+            } else if (!hasReportedError && resolvedStream != null) {
+                val elapsed = System.currentTimeMillis() - loadStartTime
+                val isTorrent = resolvedStream.torrentInfoHash != null
+                if (elapsed > 2_500L && mpvView.hasLoadFailedNow()) {
+                    consecutiveIdleCount++
+                } else {
+                    consecutiveIdleCount = 0
+                }
+                val timeoutMs = if (isTorrent) 35_000L else 12_000L
+                if (consecutiveIdleCount >= 4 || elapsed > timeoutMs) {
+                    hasReportedError = true
+                    onMpvLoadError("MPV không thể kết nối luồng phát")
+                }
+            }
 
             if (dur > 0L) {
                 val subs = mapMpvSubtitleTracks(mpvView)
@@ -236,6 +259,8 @@ fun PlayerVideoSurfaceHost(
     onActivePlayerViewChange: (PlayerView) -> Unit,
     onActiveSubtitleViewChange: (SubtitleView?) -> Unit,
     isDraggingOrSeeking: () -> Boolean,
+    reloadToken: Int = 0,
+    onMpvLoadError: (String) -> Unit = {},
     onMpvTracksChanged: (List<SubtitleTrackOption>, List<AudioTrackOption>) -> Unit = { _, _ -> },
     onMpvProgressUpdate: (posMs: Long, durMs: Long, playing: Boolean, buffering: Boolean) -> Unit
 ) {
@@ -247,6 +272,8 @@ fun PlayerVideoSurfaceHost(
         currentSpeed = currentSpeed,
         settingsManager = settingsManager,
         isDraggingOrSeeking = isDraggingOrSeeking,
+        reloadToken = reloadToken,
+        onMpvLoadError = onMpvLoadError,
         onProgressUpdate = onMpvProgressUpdate,
         onMpvTracksChanged = onMpvTracksChanged
     )

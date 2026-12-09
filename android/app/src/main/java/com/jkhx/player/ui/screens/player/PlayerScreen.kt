@@ -2478,15 +2478,19 @@ fun PlayerScreen(
                 onActivePlayerViewChange = { activePlayerView = it },
                 onActiveSubtitleViewChange = { activeSubtitleView = it },
                 isDraggingOrSeeking = { isDraggingSlider || isSeeking },
+                reloadToken = reloadStreamTrigger,
+                onMpvLoadError = { _ ->
+                    val isTor = resolvedStream?.torrentInfoHash != null || activeUnifiedStream?.torrentInfoHash != null
+                    if (!hasReaggregatedAddonStream && activeProviderId.startsWith("stremio_") && !isTor && isCustomStreamActive) {
+                        hasReaggregatedAddonStream = true; ActivePlayerSession.customStream = null; ActiveEpisodeHolder.customStream = null; reloadStreamTrigger++
+                    } else {
+                        exoPlayerManager.activeMpvDelegate = null; activeEngine = "exoplayer"
+                        resolvedStream?.let { exoPlayerManager.prepareStream(it, startPositionMs = currentPosition.takeIf { p -> p > 0L } ?: mpvPendingStartMs); exoPlayerManager.setPlaybackSpeed(currentSpeed) }
+                    }
+                },
                 onMpvTracksChanged = { subs, audios ->
-                    audioTracks = audios
-                    subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, subs)
-                    syncMpvSubtitleSelection(
-                        subs, customSubtitleTracks, subtitleCuesMap, subtitleManager.cacheManager, exoPlayerManager,
-                        activeProviderId, activeMovieSlug, currentEpisode.id, movieTmdbId, isSubtitleDisabled,
-                        selectedSubtitleTrackId, currentSubCues.isNotEmpty(), hasInitialSubSelected, activeSubtitleView,
-                        { selectedSubtitleTrackId = it }, { currentSubCues = it }, { currentSubOffsetMs = it }, { hasInitialSubSelected = true }
-                    )
+                    audioTracks = audios; subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, subs)
+                    syncMpvSubtitleSelection(subs, customSubtitleTracks, subtitleCuesMap, subtitleManager.cacheManager, exoPlayerManager, activeProviderId, activeMovieSlug, currentEpisode.id, movieTmdbId, isSubtitleDisabled, selectedSubtitleTrackId, currentSubCues.isNotEmpty(), hasInitialSubSelected, activeSubtitleView, { selectedSubtitleTrackId = it }, { currentSubCues = it }, { currentSubOffsetMs = it }, { hasInitialSubSelected = true })
                 },
                 onMpvProgressUpdate = { pos, dur, playing, buffering ->
                     if (pos >= 0L) currentPosition = pos
