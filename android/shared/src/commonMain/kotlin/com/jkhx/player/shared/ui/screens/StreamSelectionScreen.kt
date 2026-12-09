@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,6 +27,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -92,6 +95,7 @@ fun StreamSelectionScreen(
 
     var isResolving by remember { mutableStateOf(true) }
     var streamOptions by remember { mutableStateOf<List<SharedStreamOption>>(emptyList()) }
+    var selectedGroupFilter by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var redirectedToReader by remember { mutableStateOf(false) }
 
@@ -100,18 +104,31 @@ fun StreamSelectionScreen(
             isResolving = true
             errorMsg = null
             redirectedToReader = false
+            selectedGroupFilter = null
 
-            // Save history record when opening episode
+            // Save history record when opening episode (preserve existing watch progress!)
             runCatching {
+                val historyId = "$providerId:${detail.slug}"
+                val progressId = "$providerId:${detail.slug}:${episode.id}"
+                val existingHistory = container.database?.historyDao()?.getAllHistorySync()?.firstOrNull { it.id == historyId }
+                val existingProgress = container.database?.playbackProgressDao()?.getProgress(progressId)
+                val preservedPos = existingProgress?.positionMs
+                    ?: existingHistory?.takeIf { it.lastEpisodeId == episode.id }?.positionMs
+                    ?: 0L
+                val preservedDur = existingProgress?.durationMs
+                    ?: existingHistory?.takeIf { it.lastEpisodeId == episode.id }?.durationMs
+                    ?: 0L
                 container.database?.historyDao()?.upsert(
                     HistoryEntity(
-                        id = "$providerId:${detail.slug}",
+                        id = historyId,
                         providerId = providerId,
                         movieSlug = detail.slug,
                         movieName = detail.name,
                         thumbUrl = detail.posterUrl ?: detail.thumbUrl,
                         lastEpisodeId = episode.id,
-                        lastEpisodeName = episode.name
+                        lastEpisodeName = episode.name,
+                        positionMs = preservedPos,
+                        durationMs = preservedDur
                     )
                 )
             }
@@ -306,12 +323,51 @@ fun StreamSelectionScreen(
                 )
             }
         } else {
+            val groupTabs = remember(streamOptions) {
+                streamOptions.groupBy { it.groupLabel }.map { (label, list) -> label to list.size }
+            }
+            val displayedOptions = remember(streamOptions, selectedGroupFilter) {
+                if (selectedGroupFilter == null) streamOptions else streamOptions.filter { it.groupLabel == selectedGroupFilter }
+            }
+
+            if (groupTabs.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = dimens.space16, vertical = dimens.space6),
+                    horizontalArrangement = Arrangement.spacedBy(dimens.space8)
+                ) {
+                    item(key = "all_sources") {
+                        FilterChip(
+                            selected = selectedGroupFilter == null,
+                            onClick = { selectedGroupFilter = null },
+                            label = { Text("${strings.allSources} (${streamOptions.size})", maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                    items(groupTabs, key = { it.first }) { (groupLabel, count) ->
+                        val shortLabel = groupLabel.substringAfter(": ", groupLabel)
+                        FilterChip(
+                            selected = selectedGroupFilter == groupLabel,
+                            onClick = { selectedGroupFilter = if (selectedGroupFilter == groupLabel) null else groupLabel },
+                            label = { Text("$shortLabel ($count)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(dimens.space16),
+                contentPadding = PaddingValues(horizontal = dimens.space16, vertical = dimens.space10),
                 verticalArrangement = Arrangement.spacedBy(dimens.space10)
             ) {
-                items(streamOptions, key = { it.id }) { option ->
+                items(displayedOptions, key = { it.id }) { option ->
                     Card(
                         shape = ShapeTokens.Card,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

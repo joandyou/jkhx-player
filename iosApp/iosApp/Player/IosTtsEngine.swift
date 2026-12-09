@@ -6,17 +6,52 @@ final class IosTtsEngine: NSObject, IosTtsSwiftDriver, AVSpeechSynthesizerDelega
     static let shared = IosTtsEngine()
 
     private let synthesizer = AVSpeechSynthesizer()
-    private var audioPlayer: AVAudioPlayer?
+    private let audioEngine = AVAudioEngine()
+    private let playerNode = AVAudioPlayerNode()
+    private var isEngineAttached = false
+    private var connectedFormat: AVAudioFormat?
+    private var fallbackAudioPlayer: AVAudioPlayer?
     private var speakingListener: IosTtsSpeakingListener?
+    private var activePlayToken: Int = 0
 
     private override init() {
         super.init()
         synthesizer.delegate = self
+        synthesizer.usesApplicationAudioSession = true
     }
 
     func setSpeakingListener(listener: IosTtsSpeakingListener?) {
         DispatchQueue.main.async { [weak self] in
             self?.speakingListener = listener
+        }
+    }
+
+    private func ensureAudioSession() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            // Ignore transient session errors so playback is not interrupted
+        }
+    }
+
+    private func ensureEngineStarted(for format: AVAudioFormat) throws {
+        ensureAudioSession()
+        if !isEngineAttached {
+            audioEngine.attach(playerNode)
+            isEngineAttached = true
+        }
+        let formatChanged = connectedFormat == nil ||
+            connectedFormat?.sampleRate != format.sampleRate ||
+            connectedFormat?.channelCount != format.channelCount
+        if formatChanged {
+            audioEngine.disconnectNodeOutput(playerNode)
+            audioEngine.connect(playerNode, to: audioEngine.mainMixerNode, format: format)
+            connectedFormat = format
+        }
+        if !audioEngine.isRunning {
+            try audioEngine.start()
         }
     }
 
@@ -27,6 +62,7 @@ final class IosTtsEngine: NSObject, IosTtsSwiftDriver, AVSpeechSynthesizerDelega
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.stopInternal(notifyIdle: false)
+            self.ensureAudioSession()
             let utterance = AVSpeechUtterance(string: trimmed)
             let voice = AVSpeechSynthesisVoice(language: language)
                 ?? AVSpeechSynthesisVoice(language: "vi-VN")
@@ -50,19 +86,60 @@ final class IosTtsEngine: NSObject, IosTtsSwiftDriver, AVSpeechSynthesizerDelega
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.stopInternal(notifyIdle: false)
+            self.activePlayToken += 1
+            let token = self.activePlayToken
+
+            let isWav = data.count >= 4 &&
+                data[0] == 0x52 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x46
+            let ext = isWav ? "wav" : "mp3"
+            let tempUrl = URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent("jkhx_tts_\(token).\(ext)")
+
             do {
-                let player = try AVAudioPlayer(data: data)
-                player.delegate = self
-                player.prepareToPlay()
-                if player.play() {
-                    self.audioPlayer = player
-                    self.speakingListener?.onSpeakingChanged(isSpeaking: true)
-                } else {
+                try data.write(to: tempUrl, options: .atomic)
+                defer { try? FileManager.default.removeItem(at: tempUrl) }
+
+                let audioFile = try AVAudioFile(forReading: tempUrl)
+                let frameCount = AVAudioFrameCount(audioFile.length)
+                guard frameCount > 0,
+                      let buffer = AVAudioPCMBuffer(pcmFormat: audioFile.processingFormat, frameCapacity: frameCount) else {
                     self.speakingListener?.onSpeakingChanged(isSpeaking: false)
+                    return
+                }
+                try audioFile.read(into: buffer)
+                try self.ensureEngineStarted(for: audioFile.processingFormat)
+
+                self.speakingListener?.onSpeakingChanged(isSpeaking: true)
+                self.playerNode.scheduleBuffer(buffer, at: nil, options: []) { [weak self] in
+                    DispatchQueue.main.async {
+                        guard let self, self.activePlayToken == token else { return }
+                        self.speakingListener?.onSpeakingChanged(isSpeaking: false)
+                    }
+                }
+                if !self.playerNode.isPlaying {
+                    self.playerNode.play()
                 }
             } catch {
-                self.speakingListener?.onSpeakingChanged(isSpeaking: false)
+                self.playWithFallbackPlayer(data: data, token: token)
             }
+        }
+    }
+
+    private func playWithFallbackPlayer(data: Data, token: Int) {
+        guard activePlayToken == token else { return }
+        ensureAudioSession()
+        do {
+            let player = try AVAudioPlayer(data: data)
+            player.delegate = self
+            player.prepareToPlay()
+            if player.play() {
+                fallbackAudioPlayer = player
+                speakingListener?.onSpeakingChanged(isSpeaking: true)
+            } else {
+                speakingListener?.onSpeakingChanged(isSpeaking: false)
+            }
+        } catch {
+            speakingListener?.onSpeakingChanged(isSpeaking: false)
         }
     }
 
@@ -73,14 +150,18 @@ final class IosTtsEngine: NSObject, IosTtsSwiftDriver, AVSpeechSynthesizerDelega
     }
 
     private func stopInternal(notifyIdle: Bool) {
+        activePlayToken += 1
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
-        if let player = audioPlayer {
+        if playerNode.isPlaying {
+            playerNode.stop()
+        }
+        if let player = fallbackAudioPlayer {
             if player.isPlaying {
                 player.stop()
             }
-            audioPlayer = nil
+            fallbackAudioPlayer = nil
         }
         if notifyIdle {
             speakingListener?.onSpeakingChanged(isSpeaking: false)
@@ -100,12 +181,12 @@ final class IosTtsEngine: NSObject, IosTtsSwiftDriver, AVSpeechSynthesizerDelega
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        audioPlayer = nil
+        fallbackAudioPlayer = nil
         speakingListener?.onSpeakingChanged(isSpeaking: false)
     }
 
     func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-        audioPlayer = nil
+        fallbackAudioPlayer = nil
         speakingListener?.onSpeakingChanged(isSpeaking: false)
     }
 }

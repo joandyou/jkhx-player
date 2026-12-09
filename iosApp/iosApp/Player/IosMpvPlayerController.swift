@@ -172,6 +172,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private var subOutlineEnabled: Bool = true
     private var subOutlineColorHex: String = "#FF000000"
     private var currentSpeed: Double = 1.0
+    private var pendingStartPositionMs: Int64 = 0
     private var nowPlaying: IosNowPlayingController?
 
     private var lastLoadedUrl: String? = nil
@@ -344,7 +345,7 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     private func configureAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .moviePlayback, options: [])
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try session.setActive(true)
         } catch {
             MainViewControllerKt.logFromSwift(
@@ -458,6 +459,15 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                     self.isBuffering = false
                     if event.event_id == MPV_EVENT_FILE_LOADED, let h = activeHandle {
                         self.applyPersistedOptions(h)
+                        let targetMs = self.pendingStartPositionMs
+                        self.pendingStartPositionMs = 0
+                        if targetMs > 1000 && self.currentPositionMs < 1500 {
+                            self.commandQueue.async { [weak self] in
+                                guard let self, !self.isDestroyed, let handle = self.mpv else { return }
+                                let secStr = String(format: "%.3f", Double(targetMs) / 1000.0)
+                                self.sendCommand(handle, ["seek", secStr, "absolute"])
+                            }
+                        }
                     }
                     self.refreshTracks()
                     self.notifyState(forceNowPlaying: true)
@@ -773,10 +783,12 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
         }
 
         if startPositionMs > 1000 {
+            self.pendingStartPositionMs = startPositionMs
             let startSec = String(format: "%.2f", Double(startPositionMs) / 1000.0)
-            mpv_set_option_string(handle, "start", startSec)
+            mpv_set_property_string(handle, "start", startSec)
         } else {
-            mpv_set_option_string(handle, "start", "0")
+            self.pendingStartPositionMs = 0
+            mpv_set_property_string(handle, "start", "0")
         }
 
         MainViewControllerKt.logFromSwift(

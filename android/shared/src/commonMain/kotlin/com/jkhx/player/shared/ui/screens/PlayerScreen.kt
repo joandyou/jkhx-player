@@ -154,6 +154,8 @@ fun PlayerScreen(
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showAudioDialog by remember { mutableStateOf(false) }
     var showSubDialog by remember { mutableStateOf(false) }
+    var showResumeDialog by remember(providerId, detail.slug, episode.id) { mutableStateOf(false) }
+    var resumeTargetMs by remember(providerId, detail.slug, episode.id) { mutableStateOf(0L) }
     var isLandscapeMode by remember { mutableStateOf(true) }
     var hudLabel by remember { mutableStateOf<String?>(null) }
     var torrentStats by remember { mutableStateOf<StremioTorrentStats?>(null) }
@@ -167,6 +169,9 @@ fun PlayerScreen(
     var lastSpokenCueIndex by remember { mutableStateOf(-1) }
     var lastSpokenText by remember { mutableStateOf("") }
     var ttsJob by remember { mutableStateOf<Job?>(null) }
+    var duckRestoreJob by remember { mutableStateOf<Job?>(null) }
+    val ttsAudioCache = remember(activeStream.id, voiceoverVoiceId, voiceoverRate) { mutableMapOf<Int, ByteArray>() }
+    val ttsPrefetchJobs = remember(activeStream.id, voiceoverVoiceId, voiceoverRate) { mutableMapOf<Int, Job>() }
     var subSearchQuery by remember(detail.slug) {
         mutableStateOf(detail.originName?.takeIf { it.isNotBlank() } ?: detail.name)
     }
@@ -189,6 +194,7 @@ fun PlayerScreen(
     val historyId = "$providerId:${detail.slug}"
 
     fun saveProgressNow() {
+        if (showResumeDialog) return
         val pos = latestState.positionMs
         val dur = latestState.durationMs
         if (pos <= 0L) return
@@ -222,9 +228,22 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(progressId) {
-        val saved = runCatching {
+        val savedFromProgress = runCatching {
             container.database?.playbackProgressDao()?.getProgress(progressId)?.positionMs ?: 0L
         }.getOrDefault(0L)
+        val saved = if (savedFromProgress > 0L) {
+            savedFromProgress
+        } else {
+            runCatching {
+                container.database?.historyDao()?.getAllHistorySync()
+                    ?.firstOrNull { it.id == historyId && it.lastEpisodeId == episode.id }
+                    ?.positionMs ?: 0L
+            }.getOrDefault(0L)
+        }
+        if (saved > 5_000L) {
+            resumeTargetMs = saved
+            showResumeDialog = true
+        }
         startPositionMs = saved
     }
 
@@ -261,12 +280,27 @@ fun PlayerScreen(
     DisposableEffect(Unit) {
         PlatformOrientation.setLock(ScreenOrientationLock.LANDSCAPE)
         PlatformTts.setSpeakingCallback { isSpeaking ->
-            val targetVol = if (isSpeaking) (volumePercent * (voiceoverDuckingPercent / 100.0)).coerceAtLeast(10.0) else volumePercent
-            latestController?.setVolume(targetVol)
+            if (isSpeaking) {
+                duckRestoreJob?.cancel()
+                duckRestoreJob = null
+                val duckVol = (volumePercent * (voiceoverDuckingPercent / 100.0)).coerceAtLeast(10.0)
+                latestController?.setVolume(duckVol)
+            } else {
+                duckRestoreJob?.cancel()
+                duckRestoreJob = scope.launch {
+                    delay(450L)
+                    latestController?.setVolume(volumePercent)
+                }
+            }
         }
         onDispose {
             ttsJob?.cancel()
             ttsJob = null
+            duckRestoreJob?.cancel()
+            duckRestoreJob = null
+            ttsPrefetchJobs.values.forEach { it.cancel() }
+            ttsPrefetchJobs.clear()
+            ttsAudioCache.clear()
             PlatformTts.setSpeakingCallback(null)
             PlatformTts.stop()
             saveProgressNow()
@@ -282,6 +316,54 @@ fun PlayerScreen(
             ttsJob = null
             lastSpokenText = ""
             PlatformTts.stop()
+            if (!voiceoverEnabled) {
+                ttsPrefetchJobs.values.forEach { it.cancel() }
+                ttsPrefetchJobs.clear()
+                duckRestoreJob?.cancel()
+                duckRestoreJob = null
+                controller?.setVolume(volumePercent)
+            }
+        }
+    }
+
+    // Prefetch upcoming 3 subtitle cues via TTS gateway so playback has zero HTTP latency
+    LaunchedEffect(playbackState.positionMs, voiceoverEnabled, activeCues, voiceoverVoiceId, voiceoverRate) {
+        if (!voiceoverEnabled || activeCues.isEmpty()) return@LaunchedEffect
+        val gatewayEndpoint = container.getTtsGatewayEndpoint()
+        if (gatewayEndpoint.isBlank()) return@LaunchedEffect
+
+        val pos = playbackState.positionMs
+        val nextIdx = activeCues.indexOfFirst { it.endMs >= pos }
+        if (nextIdx < 0) return@LaunchedEffect
+
+        val minKeepIdx = activeCues[nextIdx].index - 3
+        val staleKeys = ttsAudioCache.keys.filter { it < minKeepIdx }
+        staleKeys.forEach { ttsAudioCache.remove(it) }
+        if (ttsAudioCache.size > 20) {
+            ttsAudioCache.keys.sorted().take(ttsAudioCache.size - 20).forEach { ttsAudioCache.remove(it) }
+        }
+
+        val endIdx = minOf(nextIdx + 2, activeCues.lastIndex)
+        for (i in nextIdx..endIdx) {
+            val cue = activeCues[i]
+            val cueIdx = cue.index
+            val cueText = cue.text.replace('\n', ' ').trim()
+            if (cueText.isBlank() || ttsAudioCache.containsKey(cueIdx) || ttsPrefetchJobs[cueIdx]?.isActive == true) {
+                continue
+            }
+            ttsPrefetchJobs[cueIdx] = scope.launch {
+                val bytes = container.ttsGatewayClient.synthesize(
+                    endpoint = gatewayEndpoint,
+                    apiKey = container.getTtsGatewayApiKey(),
+                    text = cueText,
+                    voiceId = voiceoverVoiceId,
+                    speechRate = voiceoverRate
+                )
+                if (bytes != null && bytes.isNotEmpty()) {
+                    ttsAudioCache[cueIdx] = bytes
+                }
+                ttsPrefetchJobs.remove(cueIdx)
+            }
         }
     }
 
@@ -295,11 +377,13 @@ fun PlayerScreen(
     ) {
         if (!voiceoverEnabled || !playbackState.isPlaying) return@LaunchedEffect
 
+        var matchedCueIndex: Int? = null
         val nextText: String? = if (activeCues.isNotEmpty()) {
             val pos = playbackState.positionMs
             val cue = activeCues.firstOrNull { pos in it.startMs..it.endMs }
             if (cue != null && cue.index != lastSpokenCueIndex) {
                 lastSpokenCueIndex = cue.index
+                matchedCueIndex = cue.index
                 cue.text.replace('\n', ' ').trim()
             } else {
                 null
@@ -313,27 +397,35 @@ fun PlayerScreen(
 
         if (!nextText.isNullOrBlank() && nextText != lastSpokenText) {
             lastSpokenText = nextText
-            ttsJob?.cancel()
-            ttsJob = scope.launch {
-                val gatewayEndpoint = container.getTtsGatewayEndpoint()
-                if (gatewayEndpoint.isNotBlank()) {
-                    val bytes = container.ttsGatewayClient.synthesize(
-                        endpoint = gatewayEndpoint,
-                        apiKey = container.getTtsGatewayApiKey(),
-                        text = nextText,
-                        voiceId = voiceoverVoiceId,
-                        speechRate = voiceoverRate
-                    )
-                    if (bytes != null && bytes.isNotEmpty()) {
-                        PlatformTts.playAudioBytes(bytes)
+            val cachedBytes = matchedCueIndex?.let { ttsAudioCache[it] }
+            if (cachedBytes != null && cachedBytes.isNotEmpty()) {
+                ttsJob?.cancel()
+                ttsJob = null
+                PlatformTts.playAudioBytes(cachedBytes)
+            } else {
+                ttsJob?.cancel()
+                ttsJob = scope.launch {
+                    val gatewayEndpoint = container.getTtsGatewayEndpoint()
+                    if (gatewayEndpoint.isNotBlank()) {
+                        val bytes = container.ttsGatewayClient.synthesize(
+                            endpoint = gatewayEndpoint,
+                            apiKey = container.getTtsGatewayApiKey(),
+                            text = nextText,
+                            voiceId = voiceoverVoiceId,
+                            speechRate = voiceoverRate
+                        )
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            matchedCueIndex?.let { ttsAudioCache[it] = bytes }
+                            PlatformTts.playAudioBytes(bytes)
+                        }
                         return@launch
                     }
+                    PlatformTts.speak(
+                        text = nextText,
+                        language = container.getVoiceoverLanguage(),
+                        rate = voiceoverRate
+                    )
                 }
-                PlatformTts.speak(
-                    text = nextText,
-                    language = container.getVoiceoverLanguage(),
-                    rate = voiceoverRate
-                )
             }
         }
     }
@@ -1111,6 +1203,34 @@ fun PlayerScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showSpeedDialog = false }) { Text(strings.close) } }
+        )
+    }
+
+    if (showResumeDialog && resumeTargetMs > 5_000L) {
+        AlertDialog(
+            onDismissRequest = { showResumeDialog = false },
+            title = { Text(strings.resumeDialogTitle) },
+            text = { Text("${strings.resumeFromPosition} ${formatDurationMs(resumeTargetMs)}") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResumeDialog = false
+                        controller?.seekTo(resumeTargetMs)
+                    }
+                ) {
+                    Text("${strings.resumeFromPosition} ${formatDurationMs(resumeTargetMs)}")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showResumeDialog = false
+                        controller?.seekTo(0L)
+                    }
+                ) {
+                    Text(strings.startFromBeginning)
+                }
+            }
         )
     }
 

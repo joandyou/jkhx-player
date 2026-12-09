@@ -267,7 +267,10 @@ data class AppStrings(
     val discoverTitle: String,
     val recentSearches: String,
     val clearHistory: String,
-    val quickCategoriesTitle: String
+    val quickCategoriesTitle: String,
+    val resumeDialogTitle: String,
+    val resumeFromPosition: String,
+    val startFromBeginning: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -507,7 +510,10 @@ val VietnameseStrings = AppStrings(
     discoverTitle = "Khám phá",
     recentSearches = "Tìm kiếm gần đây",
     clearHistory = "Xóa",
-    quickCategoriesTitle = "Bạn đang quan tâm gì?"
+    quickCategoriesTitle = "Bạn đang quan tâm gì?",
+    resumeDialogTitle = "Tiếp tục xem?",
+    resumeFromPosition = "Xem tiếp từ",
+    startFromBeginning = "Xem lại từ đầu"
 )
 
 val EnglishStrings = AppStrings(
@@ -747,7 +753,10 @@ val EnglishStrings = AppStrings(
     discoverTitle = "Discover",
     recentSearches = "Recent Searches",
     clearHistory = "Clear",
-    quickCategoriesTitle = "What are you interested in?"
+    quickCategoriesTitle = "What are you interested in?",
+    resumeDialogTitle = "Continue Watching?",
+    resumeFromPosition = "Resume from",
+    startFromBeginning = "Start over"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }
