@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import com.jkhx.player.core.player.ExoPlayerManager
 import com.jkhx.player.ui.screens.player.applySubtitleAppearance
 
@@ -29,12 +30,14 @@ fun PlayerNativeView(
     subtitleBottomMargin: Int,
     isLandscape: Boolean,
     onActivePlayerViewChange: (PlayerView) -> Unit,
+    onActiveSubtitleViewChange: (SubtitleView?) -> Unit = {},
     modifier: Modifier = Modifier.fillMaxSize()
 ) {
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
                 onActivePlayerViewChange(this)
+                onActiveSubtitleViewChange(subtitleView)
                 player = exoPlayerManager.player
                 keepScreenOn = true
                 useController = false // Dùng toàn bộ custom Jetpack Compose Player Controls
@@ -64,4 +67,3 @@ fun PlayerNativeView(
         modifier = modifier
     )
 }
-

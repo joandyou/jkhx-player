@@ -948,13 +948,13 @@
     <string name="torr_server_dialog_desc">Nhập địa chỉ TorrServer (VD: https://torrserver) và tài khoản Basic Auth nếu máy chủ có bật xác thực.</string>
     <string name="torr_server_dialog_username">Tên đăng nhập (tùy chọn)</string>
     <string name="torr_server_dialog_password">Mật khẩu (tùy chọn)</string>
-    <string name="player_mode_mpv">MPV (Phần mềm)</string>
+    <string name="player_mode_mpv">MPV</string>
     <string name="settings_mpv_hwdec_title">Chế độ giải mã MPV</string>
     <string name="settings_mpv_hwdec_desc">Chọn phần mềm (CPU) nếu chạy trên Waydroid / thiết bị không có giải mã phần cứng 4K</string>
     <string name="settings_mpv_hwdec_auto">Tự động</string>
     <string name="settings_mpv_hwdec_sw">Phần mềm (CPU)</string>
     <string name="settings_mpv_hwdec_hw_copy">Phần cứng (Copy)</string>
     <string name="settings_mpv_auto_fallback_title">Tự động chuyển sang MPV khi lỗi giải mã</string>
-    <string name="settings_mpv_auto_fallback_desc">Khi ExoPlayer không giải mã được (4K HEVC/10-bit), tự động chuyển sang MPV phần mềm</string>
-    <string name="player_fallback_mpv_toast">ExoPlayer không hỗ trợ codec, đã chuyển sang MPV (Phần mềm)…</string>
+    <string name="settings_mpv_auto_fallback_desc">Khi ExoPlayer không giải mã được (4K HEVC/10-bit), tự động chuyển sang trình phát MPV</string>
+    <string name="player_fallback_mpv_toast">ExoPlayer không hỗ trợ codec, đã chuyển sang MPV…</string>
 </resources>

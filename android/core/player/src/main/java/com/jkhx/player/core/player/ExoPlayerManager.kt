@@ -226,6 +226,8 @@ class ExoPlayerManager(
     @Volatile
     var activeMpvDelegate: JkhxMpvSurfaceView? = null
 
+    var onSeekCallback: ((Long) -> Unit)? = null
+
     val player: ExoPlayer
         get() = exoPlayer ?: initializePlayer()
 
@@ -269,6 +271,9 @@ class ExoPlayerManager(
     }
 
     fun getDownloadSpeedBytesPerSec(): Long {
+        activeMpvDelegate?.let { mpv ->
+            return mpv.getCacheSpeedBytesPerSec()
+        }
         val now = System.currentTimeMillis()
         val elapsed = now - lastTransferWindowTimestamp
         if (elapsed > 2500L && bytesTransferredInWindow == 0L) {
@@ -295,6 +300,16 @@ class ExoPlayerManager(
     }
 
     fun getBufferedStats(targetBufferMs: Long = 15_000L): BufferedStats {
+        activeMpvDelegate?.let { mpv ->
+            val bufferedDurationMs = mpv.getBufferedDurationMs()
+            val bufferedBytes = mpv.getBufferedBytes()
+            val progress = (bufferedDurationMs.toFloat() / targetBufferMs.toFloat()).coerceIn(0f, 1f)
+            return BufferedStats(
+                bufferedDurationMs = bufferedDurationMs,
+                bufferedBytes = bufferedBytes,
+                progress = progress
+            )
+        }
         val p = exoPlayer ?: return BufferedStats(0L, 0L, 0f)
         val bufferedDurationMs = p.totalBufferedDuration.coerceAtLeast(0L)
         val videoBitrate = p.videoFormat?.bitrate?.takeIf { it > 0 }
@@ -694,6 +709,14 @@ class ExoPlayerManager(
     }
 
     fun setSubtitleTrack(option: SubtitleTrackOption?) {
+        activeMpvDelegate?.let { mpv ->
+            if (option == null) {
+                mpv.disableSubtitles()
+            } else if (option.groupIndex >= 0) {
+                mpv.selectSubtitleTrack(option.groupIndex)
+            }
+            return
+        }
         val player = exoPlayer ?: return
         val currentTracks = player.currentTracks
         if (option == null) {
@@ -825,6 +848,12 @@ class ExoPlayerManager(
     }
 
     fun setAudioTrack(option: AudioTrackOption?) {
+        activeMpvDelegate?.let { mpv ->
+            if (option != null && option.groupIndex >= 0) {
+                mpv.selectAudioTrack(option.groupIndex)
+            }
+            return
+        }
         val player = exoPlayer ?: return
         val currentTracks = player.currentTracks
         if (option == null) {
@@ -912,7 +941,47 @@ class ExoPlayerManager(
         exoPlayer?.play()
     }
 
+    fun isMpvActive(): Boolean = activeMpvDelegate != null
+
+    fun getCurrentPositionMs(): Long {
+        activeMpvDelegate?.let { return it.currentPositionMs() }
+        return exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+    }
+
+    fun getDurationMs(): Long {
+        activeMpvDelegate?.let { return it.durationMs() }
+        return exoPlayer?.duration?.coerceAtLeast(0L) ?: 0L
+    }
+
+    fun isPlayingNow(): Boolean {
+        activeMpvDelegate?.let { return it.isPlayingNow() }
+        return exoPlayer?.isPlaying == true
+    }
+
+    fun getVolumeNormalized(): Float {
+        activeMpvDelegate?.let { return it.getVolumeNormalized() }
+        return exoPlayer?.volume ?: 1.0f
+    }
+
+    fun setVolumeNormalized(volume: Float) {
+        val safeVol = volume.coerceIn(0f, 1f)
+        activeMpvDelegate?.let {
+            it.setVolumeNormalized(safeVol)
+            return
+        }
+        exoPlayer?.volume = safeVol
+    }
+
+    fun setMpvSubtitleVisibility(visible: Boolean) {
+        activeMpvDelegate?.setSubtitleVisibility(visible)
+    }
+
     fun seekTo(positionMs: Long) {
+        onSeekCallback?.invoke(positionMs.coerceAtLeast(0L))
+        activeMpvDelegate?.let {
+            it.seekToMs(positionMs)
+            return
+        }
         activeMpvDelegate?.let {
             it.seekToMs(positionMs)
             return

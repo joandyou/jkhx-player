@@ -6,14 +6,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +38,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -42,13 +48,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -126,6 +136,14 @@ fun HomeScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showSourceSelector by remember { mutableStateOf(false) }
+    var showAllContinueWatching by remember { mutableStateOf(false) }
+    var selectedHistoryForAction by remember { mutableStateOf<HistoryEntity?>(null) }
+
+    fun deleteHistoryItem(item: HistoryEntity) {
+        scope.launch {
+            runCatching { container.database?.historyDao()?.delete(item.id) }
+        }
+    }
 
     val availableProviders = remember(pluginsCounter, showAdult) {
         pluginManager.getInstalledRecords().filter { record ->
@@ -494,9 +512,12 @@ fun HomeScreen(
                     item(key = "continue_watching") {
                         ContinueWatchingSection(
                             historyList = historyList.take(12),
+                            onExpandClick = { showAllContinueWatching = true },
                             onItemClick = { h ->
                                 onOpenDetail(h.providerId, h.movieSlug, h.movieName, h.thumbUrl)
-                            }
+                            },
+                            onItemLongClick = { h -> selectedHistoryForAction = h },
+                            onItemDelete = ::deleteHistoryItem
                         )
                     }
                 }
@@ -574,6 +595,64 @@ fun HomeScreen(
         onOpenPluginsClick = onOpenPluginsTab,
         onDismiss = { showSourceSelector = false }
     )
+
+    if (showAllContinueWatching) {
+        ContinueWatchingFullSheet(
+            historyList = historyList,
+            providerNameResolver = { pid -> pluginManager.getPluginName(pid) },
+            onItemClick = { h ->
+                showAllContinueWatching = false
+                onOpenDetail(h.providerId, h.movieSlug, h.movieName, h.thumbUrl)
+            },
+            onItemDelete = ::deleteHistoryItem,
+            onClearAll = {
+                scope.launch {
+                    runCatching { container.database?.historyDao()?.clearAll() }
+                }
+                showAllContinueWatching = false
+            },
+            onDismiss = { showAllContinueWatching = false }
+        )
+    }
+
+    selectedHistoryForAction?.let { target ->
+        AlertDialog(
+            onDismissRequest = { selectedHistoryForAction = null },
+            title = {
+                Text(
+                    text = target.movieName,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            text = {
+                val ep = target.lastEpisodeName?.takeIf { it.isNotBlank() }
+                if (ep != null) {
+                    Text(text = ep, color = semantic.subText)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteHistoryItem(target)
+                        selectedHistoryForAction = null
+                    }
+                ) {
+                    Text(strings.delete, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        selectedHistoryForAction = null
+                        onOpenDetail(target.providerId, target.movieSlug, target.movieName, target.thumbUrl)
+                    }
+                ) {
+                    Text(strings.watchNow)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -793,29 +872,290 @@ private fun HeroBannerCarousel(
 @Composable
 private fun ContinueWatchingSection(
     historyList: List<HistoryEntity>,
-    onItemClick: (HistoryEntity) -> Unit
+    onExpandClick: () -> Unit,
+    onItemClick: (HistoryEntity) -> Unit,
+    onItemLongClick: (HistoryEntity) -> Unit,
+    onItemDelete: (HistoryEntity) -> Unit
 ) {
     val strings = LocalAppStrings.current
     val dimens = SharedAppTheme.dimens
     Column(verticalArrangement = Arrangement.spacedBy(dimens.space10)) {
-        SectionHeader(title = strings.continueWatching)
+        SectionHeader(
+            title = strings.continueWatching,
+            actionText = strings.seeMore,
+            onActionClick = onExpandClick
+        )
         LazyRow(
             contentPadding = PaddingValues(horizontal = dimens.space16),
             horizontalArrangement = Arrangement.spacedBy(dimens.space12)
         ) {
             items(historyList, key = { it.id }) { history ->
-                val movie = MovieItem(
-                    slug = history.movieSlug,
-                    name = history.movieName,
-                    thumbUrl = history.thumbUrl,
-                    posterUrl = history.thumbUrl,
-                    providerId = history.providerId,
-                    episodeCurrent = history.lastEpisodeName
+                ContinueWatchingItemCard(
+                    history = history,
+                    onClick = { onItemClick(history) },
+                    onLongClick = { onItemLongClick(history) },
+                    onDelete = { onItemDelete(history) }
                 )
-                PosterCard(
-                    item = movie,
-                    onClick = { onItemClick(history) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ContinueWatchingItemCard(
+    history: HistoryEntity,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val dimens = SharedAppTheme.dimens
+    val semantic = SharedAppTheme.colors
+    val progress = if (history.durationMs > 0L) {
+        (history.positionMs.toFloat() / history.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Column(
+        modifier = Modifier
+            .width(dimens.cardWidthMobile)
+            .clip(ShapeTokens.Card)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(ShapeTokens.Card)
+                .border(1.dp, semantic.cardBorder, ShapeTokens.Card)
+        ) {
+            JkhxAsyncImage(
+                url = history.thumbUrl,
+                contentDescription = history.movieName,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                        )
+                    )
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .clickable(onClick = onDelete),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = strings.delete,
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
                 )
+            }
+
+            history.lastEpisodeName?.takeIf { it.isNotBlank() }?.let { ep ->
+                Text(
+                    text = ep,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                )
+            }
+
+            if (progress > 0f) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .align(Alignment.BottomCenter),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.White.copy(alpha = 0.25f)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = history.movieName,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ContinueWatchingFullSheet(
+    historyList: List<HistoryEntity>,
+    providerNameResolver: (String) -> String,
+    onItemClick: (HistoryEntity) -> Unit,
+    onItemDelete: (HistoryEntity) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val dimens = SharedAppTheme.dimens
+    val semantic = SharedAppTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .padding(bottom = dimens.space16)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = dimens.space16, vertical = dimens.space8),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${strings.continueWatching} (${historyList.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (historyList.isNotEmpty()) {
+                        TextButton(onClick = onClearAll) {
+                            Text(strings.clearAll, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = strings.close,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            if (historyList.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(dimens.space24),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = strings.emptyHistoryTitle,
+                        color = semantic.subText
+                    )
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = dimens.space16, vertical = dimens.space8),
+                    verticalArrangement = Arrangement.spacedBy(dimens.space10)
+                ) {
+                    items(historyList, key = { it.id }) { item ->
+                        val providerName = remember(item.providerId) { providerNameResolver(item.providerId) }
+                        val progress = if (item.durationMs > 0L) {
+                            (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            shape = ShapeTokens.Card,
+                            border = BorderStroke(1.dp, semantic.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(ShapeTokens.Card)
+                                .clickable { onItemClick(item) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(dimens.space10),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(dimens.space12)
+                            ) {
+                                JkhxAsyncImage(
+                                    url = item.thumbUrl,
+                                    contentDescription = item.movieName,
+                                    modifier = Modifier
+                                        .width(56.dp)
+                                        .aspectRatio(2f / 3f)
+                                        .clip(ShapeTokens.SmallPill)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = item.movieName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val subtitle = listOfNotNull(
+                                        providerName.takeIf { it.isNotBlank() },
+                                        item.lastEpisodeName?.takeIf { it.isNotBlank() }
+                                    ).joinToString(" • ")
+                                    if (subtitle.isNotBlank()) {
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = semantic.subText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (progress > 0f) {
+                                        LinearProgressIndicator(
+                                            progress = { progress },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(3.dp)
+                                                .clip(ShapeTokens.SmallPill),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { onItemDelete(item) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = strings.delete,
+                                        tint = semantic.subText
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -948,13 +948,13 @@
     <string name="torr_server_dialog_desc">Enter your TorrServer URL...</string>
     <string name="torr_server_dialog_username">Username (optional)</string>
     <string name="torr_server_dialog_password">Password (optional)</string>
-    <string name="player_mode_mpv">MPV (Software)</string>
+    <string name="player_mode_mpv">MPV</string>
     <string name="settings_mpv_hwdec_title">MPV Decoding Mode</string>
     <string name="settings_mpv_hwdec_desc">Choose Software (CPU) on Waydroid or devices without 4K hardware decoding</string>
     <string name="settings_mpv_hwdec_auto">Auto</string>
     <string name="settings_mpv_hwdec_sw">Software (CPU)</string>
     <string name="settings_mpv_hwdec_hw_copy">Hardware (Copy)</string>
     <string name="settings_mpv_auto_fallback_title">Auto fallback to MPV on decode error</string>
-    <string name="settings_mpv_auto_fallback_desc">Automatically switch to MPV software decoder when ExoPlayer fails (4K HEVC/10-bit)</string>
-    <string name="player_fallback_mpv_toast">Codec unsupported by ExoPlayer, switching to MPV (Software)…</string>
+    <string name="settings_mpv_auto_fallback_desc">Automatically switch to MPV player when ExoPlayer fails (4K HEVC/10-bit)</string>
+    <string name="player_fallback_mpv_toast">Codec unsupported by ExoPlayer, switching to MPV…</string>
 </resources>

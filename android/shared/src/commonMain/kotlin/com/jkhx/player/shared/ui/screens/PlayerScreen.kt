@@ -338,9 +338,12 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(playbackState.isPlaying) {
+    LaunchedEffect(playbackState.isPlaying, hasPlaybackStarted) {
+        if (!playbackState.isPlaying && hasPlaybackStarted) {
+            saveProgressNow()
+        }
         while (playbackState.isPlaying) {
-            delay(5_000L)
+            delay(2_000L)
             saveProgressNow()
         }
     }
@@ -750,14 +753,33 @@ fun PlayerScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    torrentStats?.let { stats ->
+                    val engineLabel = if (useWebView) "WebView" else "MPV"
+                    val statsSummary = torrentStats?.let { stats ->
                         val peersCount = if (stats.peers > 0) stats.peers else stats.swarmConnections
+                        "$engineLabel • ↓ ${stats.downloadSpeedFormatted} • Peers: $peersCount • ${stats.downloadedFormatted}"
+                    } ?: buildList {
+                        add(engineLabel)
+                        add("↓ ${formatTransferSpeed(playbackState.cacheSpeedBytesPerSec)}")
+                        if (playbackState.bufferedBytes > 0L) {
+                            add(formatByteSize(playbackState.bufferedBytes))
+                        }
+                        if (playbackState.bufferPercent in 1..99) {
+                            add("${playbackState.bufferPercent}%")
+                        }
+                    }.joinToString(" • ")
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.45f),
+                        shape = ShapeTokens.SmallPill,
+                        border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
                         Text(
-                            text = "↓ ${stats.downloadSpeedFormatted} • Peers: $peersCount • ${stats.downloadedFormatted}",
+                            text = statsSummary,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = Color.White.copy(alpha = 0.85f),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                 }
@@ -1143,6 +1165,12 @@ fun PlayerScreen(
             }
         },
         onSelectStreamTrack = { trackId ->
+            activeCues = emptyList()
+            lastSpokenCueIndex = -1
+            lastSpokenText = ""
+            ttsJob?.cancel()
+            ttsJob = null
+            PlatformTts.stop()
             controller?.selectSubtitleTrack(trackId)
         },
         onSelectRemoteSubtitle = { item ->

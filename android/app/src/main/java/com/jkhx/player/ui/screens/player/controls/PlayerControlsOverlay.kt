@@ -125,6 +125,9 @@ fun BoxScope.PlayerControlsOverlay(
     isPlaybackStartedEffective: Boolean,
     isLoading: Boolean,
     isPlayerBuffering: Boolean,
+    activeEngine: String = "exoplayer",
+    downloadSpeedText: String = "",
+    bufferedStatsText: String = "",
     hudType: HudIndicatorType,
     isDraggingGesture: Boolean,
     isPlaying: Boolean,
@@ -208,6 +211,43 @@ fun BoxScope.PlayerControlsOverlay(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val engineLabel = if (activeEngine == "mpv") {
+                            stringResource(R.string.player_mode_mpv)
+                        } else {
+                            stringResource(R.string.player_mode_internal)
+                        }
+                        val statusParts = buildList {
+                            add(engineLabel)
+                            if (downloadSpeedText.isNotBlank()) add("↓ $downloadSpeedText")
+                            if (bufferedStatsText.isNotBlank() &&
+                                bufferedStatsText != stringResource(R.string.player_buffering_connecting)
+                            ) {
+                                add(bufferedStatsText)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .background(
+                                    Color.Black.copy(alpha = 0.45f),
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .border(
+                                    width = 0.5.dp,
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = statusParts.joinToString(" • "),
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     Row(

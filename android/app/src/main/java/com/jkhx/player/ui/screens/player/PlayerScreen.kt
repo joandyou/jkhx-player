@@ -156,6 +156,7 @@ import com.jkhx.player.ui.screens.player.overlays.PlayerWebViewTopBar
 import com.jkhx.player.core.player.JkhxMpvSurfaceView
 import com.jkhx.player.ui.screens.player.overlays.PlayerVideoSurfaceHost
 import com.jkhx.player.ui.screens.player.overlays.mapMpvAudioTracks
+import com.jkhx.player.ui.screens.player.overlays.mapMpvSubtitleTracks
 import com.jkhx.player.ui.screens.player.overlays.PlayerErrorOverlay
 import com.jkhx.player.ui.screens.player.controls.PlayerControlsOverlay
 import com.jkhx.player.ui.screens.player.components.RepeatingIconButton
@@ -278,6 +279,7 @@ fun PlayerScreen(
     )
     var resizeModeIndex by remember { mutableStateOf(0) }
     var activePlayerView by remember { mutableStateOf<PlayerView?>(null) }
+    var activeSubtitleView by remember { mutableStateOf<SubtitleView?>(null) }
 
     // Cài đặt phụ đề Nuvio từ SettingsManager
     val settingsManager = remember { JkhxApplication.instance.settingsManager }
@@ -429,13 +431,10 @@ fun PlayerScreen(
                                     )
                                     customSubtitleTracks.removeAll { it.id == sub.url || it.id == sub.label }
                                     customSubtitleTracks.add(0, streamTrack)
-                                    val currentExoSubs = exoPlayerManager.getSubtitleTracks()
+                                    val currentExoSubs = if (activeEngine == "mpv") mapMpvSubtitleTracks(mpvView) else exoPlayerManager.getSubtitleTracks()
                                     subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, currentExoSubs)
 
-                                    exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                                        .buildUpon()
-                                        .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                                        .build()
+                                    disableBuiltInSubRenderers(exoPlayerManager)
                                 }
                             }
                         }
@@ -473,7 +472,7 @@ fun PlayerScreen(
                 customSubtitleTracks.add(0, track)
                 subtitleCuesMap[customId] = cues
                 subtitleCuesMap[label] = cues
-                val streamSubs = exoPlayerManager.getSubtitleTracks()
+                val streamSubs = if (activeEngine == "mpv") mapMpvSubtitleTracks(mpvView) else exoPlayerManager.getSubtitleTracks()
                 subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, streamSubs)
                 return true
             } catch (_: Exception) {}
@@ -483,7 +482,7 @@ fun PlayerScreen(
 
     fun applyOnlineSub(item: com.jkhx.player.core.player.subtitle.model.OnlineSubtitleItem) {
         applySubJob?.cancel()
-        activePlayerView?.subtitleView?.setCues(emptyList())
+        activeSubtitleView?.setCues(emptyList())
         currentSubCues = emptyList()
         applySubJob = coroutineScope.launch {
             downloadingSubItemId = item.id
@@ -513,7 +512,7 @@ fun PlayerScreen(
 
                 val trackLabel = "${item.name} [${item.source}]"
                 customSubtitleTracks.removeAll { it.id.startsWith("online_") }
-                val currentExoSubs = exoPlayerManager.getSubtitleTracks()
+                val currentExoSubs = if (activeEngine == "mpv") mapMpvSubtitleTracks(mpvView) else exoPlayerManager.getSubtitleTracks()
                 subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, currentExoSubs)
 
                 subtitleManager.cacheManager.saveSavedSubtitleTrack(
@@ -531,10 +530,7 @@ fun PlayerScreen(
                     selectedLangGroup = "en"
                 }
                 exoPlayerManager.setSubtitleTrack(null)
-                exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                    .buildUpon()
-                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                    .build()
+                disableBuiltInSubRenderers(exoPlayerManager)
                 Toast.makeText(context, context.getString(R.string.player_subtitles_selected_track, item.name, item.source, item.languageName), Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
@@ -825,7 +821,7 @@ fun PlayerScreen(
                 val label = "Tiếng Việt (✨ Gemini AI: ${item.name.take(24)})"
                 val customId = "custom_gemini_${item.source}_${item.id}"
                 val savedOffset = subtitleManager.cacheManager.getSubtitleOffset(activeProviderId, activeMovieSlug, currentEpisode.id, customId, movieTmdbId)
-                activePlayerView?.subtitleView?.setCues(emptyList())
+                activeSubtitleView?.setCues(emptyList())
                 currentSubCues = translatedCues
                 currentSubOffsetMs = savedOffset
                 val customTrack = SubtitleTrackOption(
@@ -838,7 +834,7 @@ fun PlayerScreen(
                 )
                 customSubtitleTracks.removeAll { it.id.startsWith("custom_gemini_") || it.id.startsWith("cached_gemini_") || it.label.contains("Gemini AI", true) }
                 customSubtitleTracks.add(0, customTrack)
-                val streamSubs = exoPlayerManager.getSubtitleTracks()
+                val streamSubs = if (activeEngine == "mpv") mapMpvSubtitleTracks(mpvView) else exoPlayerManager.getSubtitleTracks()
                 subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, streamSubs)
                 isSubtitleDisabled = false
                 selectedSubtitleTrackId = customId
@@ -859,10 +855,7 @@ fun PlayerScreen(
                 }
                 selectedLangGroup = "vi"
                 exoPlayerManager.setSubtitleTrack(null)
-                exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                    .buildUpon()
-                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                    .build()
+                disableBuiltInSubRenderers(exoPlayerManager)
                 Toast.makeText(context, context.getString(R.string.player_subtitles_translation_success), Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
@@ -925,8 +918,19 @@ fun PlayerScreen(
                 apiEndpoint = settingsManager.ttsApiEndpoint.value,
                 apiKey = settingsManager.getEffectiveTtsApiKey(),
                 audioFormat = settingsManager.ttsAudioFormat.value
-            )
+            ),
+            positionProvider = { exoPlayerManager.getCurrentPositionMs() },
+            hasTargetProvider = { true },
+            volumeGetter = { exoPlayerManager.getVolumeNormalized() },
+            volumeSetter = { exoPlayerManager.setVolumeNormalized(it) }
         )
+    }
+
+    DisposableEffect(exoPlayerManager, ttsManager) {
+        exoPlayerManager.onSeekCallback = { target -> ttsManager.onSeek(target) }
+        onDispose {
+            exoPlayerManager.onSeekCallback = null
+        }
     }
 
     DisposableEffect(ttsManager) {
@@ -980,10 +984,9 @@ fun PlayerScreen(
             return@LaunchedEffect
         }
         while (true) {
-            val p = exoPlayerManager.player
             ttsManager.onPlaybackTick(
-                currentPositionMs = p.currentPosition,
-                isVideoPlaying = p.isPlaying,
+                currentPositionMs = exoPlayerManager.getCurrentPositionMs(),
+                isVideoPlaying = exoPlayerManager.isPlayingNow(),
                 offsetMs = currentSubOffsetMs
             )
             delay(50)
@@ -1035,9 +1038,9 @@ fun PlayerScreen(
     val savedLandscape = remember { settingsManager.isPlayerLandscape.value }
     var isLandscape by remember { mutableStateOf(savedLandscape) }
 
-    LaunchedEffect(subtitleTextSize, subtitleIsBold, subtitleTextColor, subtitleTextOpacity, subtitleIsOutline, subtitleOutlineColor, subtitleBottomMargin, isLandscape, activePlayerView) {
+    LaunchedEffect(subtitleTextSize, subtitleIsBold, subtitleTextColor, subtitleTextOpacity, subtitleIsOutline, subtitleOutlineColor, subtitleBottomMargin, isLandscape, activeSubtitleView, activePlayerView) {
         applySubtitleAppearance(
-            subtitleView = activePlayerView?.subtitleView,
+            subtitleView = activeSubtitleView ?: activePlayerView?.subtitleView,
             textSizeSp = subtitleTextSize,
             isBold = subtitleIsBold,
             textColor = subtitleTextColor,
@@ -1104,9 +1107,9 @@ fun PlayerScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
-                    wasPlaying = exoPlayerManager.player.isPlaying
-                    val pos = exoPlayerManager.player.currentPosition.takeIf { it > 0 } ?: currentPosition
-                    val dur = (exoPlayerManager.player.duration.takeIf { it > 0 } ?: totalDuration).takeIf { it > 0 } ?: effectiveTotalDuration
+                    wasPlaying = exoPlayerManager.isPlayingNow()
+                    val pos = exoPlayerManager.getCurrentPositionMs().takeIf { it > 0 } ?: currentPosition
+                    val dur = (exoPlayerManager.getDurationMs().takeIf { it > 0 } ?: totalDuration).takeIf { it > 0 } ?: effectiveTotalDuration
                     if (pos > 0 && dur > 0) {
                         com.jkhx.player.sync.SyncManager.getInstance(context).pushQuickProgressSync(
                             providerId = activeProviderId,
@@ -1118,6 +1121,15 @@ fun PlayerScreen(
                             thumbUrl = movieThumb,
                             episodeName = currentEpisode.name
                         )
+                    }
+                    if (pos > 2_000L && !showResumePromptDialog) {
+                        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                            persistLocalWatchProgress(
+                                playbackProgressDao, historyDao,
+                                activeProviderId, activeMovieSlug, movieTmdbId, movieName, movieThumb,
+                                currentEpisode.id, currentEpisode.name, pos, dur
+                            )
+                        }
                     }
                     exoPlayerManager.pause()
                     activeWebView?.onPause()
@@ -1202,7 +1214,7 @@ fun PlayerScreen(
                 if (isSubtitleDisabled || selectedSubtitleTrackId == "off") {
                     selectedSubtitleTrackId = "off"
                     currentSubCues = emptyList()
-                    activePlayerView?.subtitleView?.setCues(emptyList())
+                    activeSubtitleView?.setCues(emptyList())
                     return
                 }
 
@@ -1219,10 +1231,7 @@ fun PlayerScreen(
                         currentSubOffsetMs = subtitleManager.cacheManager.getSubtitleOffset(activeProviderId, activeMovieSlug, currentEpisode.id, matchedStreamTrack.id, movieTmdbId)
                         if (cues != null && cues.isNotEmpty()) {
                             currentSubCues = cues
-                            exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                                .buildUpon()
-                                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                                .build()
+                            disableBuiltInSubRenderers(exoPlayerManager)
                         } else {
                             exoPlayerManager.setSubtitleTrack(matchedStreamTrack)
                         }
@@ -1236,10 +1245,7 @@ fun PlayerScreen(
                     val cues = subtitleCuesMap[selectedSub.id] ?: subtitleCuesMap[selectedSub.label]
                     if (cues != null && cues.isNotEmpty()) {
                         currentSubCues = cues
-                        exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                            .buildUpon()
-                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                            .build()
+                        disableBuiltInSubRenderers(exoPlayerManager)
                     }
                 } else if (!hasInitialSubSelected && subs.isNotEmpty() && savedTrackId == null) {
                     hasInitialSubSelected = true
@@ -1250,10 +1256,7 @@ fun PlayerScreen(
                     val cues = subtitleCuesMap[chosen.id] ?: subtitleCuesMap[chosen.label]
                     if (cues != null && cues.isNotEmpty()) {
                         currentSubCues = cues
-                        exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                            .buildUpon()
-                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                            .build()
+                        disableBuiltInSubRenderers(exoPlayerManager)
                     }
                 } else {
                     selectedSubtitleTrackId = "off"
@@ -1366,8 +1369,8 @@ fun PlayerScreen(
         exoPlayerManager.player.addListener(listener)
     }
 
-    // Coroutine đo tốc độ tải về và tiến độ bộ đệm real-time khi phim đang buffer
-    LaunchedEffect(exoPlayerManager, isLoading, isPlayerBuffering, isSeeking, isPlaybackStartedEffective, resolvedStream, activeUnifiedStream) {
+    // Coroutine đo tốc độ tải về và tiến độ bộ đệm real-time khi phim đang buffer hoặc đang bật controls
+    LaunchedEffect(exoPlayerManager, activeEngine, isLoading, isPlayerBuffering, isSeeking, isPlaybackStartedEffective, showControls, isWebViewMode, resolvedStream, activeUnifiedStream) {
         val torrentHash = resolvedStream?.torrentInfoHash ?: activeUnifiedStream?.torrentInfoHash
         val settingsMgr = JkhxApplication.instance.settingsManager
         val activeConfigServer = if (settingsMgr.streamingServerType.value == com.jkhx.player.settings.SettingsManager.STREAMING_SERVER_TORRSERVER) {
@@ -1378,7 +1381,8 @@ fun PlayerScreen(
         val stremioServer = activeConfigServer.takeIf { it.isNotBlank() }
             ?: (resolvedStream?.stremioServerUrl ?: activeUnifiedStream?.stremioServerUrl).orEmpty()
 
-        if (isLoading || isPlayerBuffering || isSeeking || !isPlaybackStartedEffective) {
+        val shouldPollForBuffering = isLoading || isPlayerBuffering || isSeeking || !isPlaybackStartedEffective
+        if (shouldPollForBuffering || (showControls && !isWebViewMode)) {
             val stremioClient = if (!torrentHash.isNullOrBlank() && stremioServer.isNotBlank()) {
                 JkhxApplication.instance.pluginManager.getStremioClient()
             } else null
@@ -1411,7 +1415,7 @@ fun PlayerScreen(
                     downloadSpeedText = speed
                     bufferProgress = prog
                     bufferedStatsText = statsStr
-                    delay(400)
+                    delay(if (shouldPollForBuffering) 400L else 900L)
                 }
             }
         }
@@ -1431,45 +1435,14 @@ fun PlayerScreen(
                     }
                 }
             }
-            if (!isLoading && !showResumePromptDialog && pendingResumePositionMs <= 0L && hasPlaybackStarted && currentPosition > 2_000L && (isPlaying || p.isPlaying || p.playbackState == Player.STATE_READY)) {
+            if (!isLoading && !showResumePromptDialog && pendingResumePositionMs <= 0L && hasPlaybackStarted && currentPosition > 2_000L && (isPlaying || activeEngine == "mpv" || p.isPlaying || p.playbackState == Player.STATE_READY)) {
                 val durationToSave = if (totalDuration > 0L) totalDuration else effectiveTotalDuration
                 withContext(Dispatchers.IO) {
-                    try {
-                        playbackProgressDao.saveProgress(
-                            PlaybackProgressEntity(
-                                id = "$activeProviderId:$activeMovieSlug:${currentEpisode.id}",
-                                providerId = activeProviderId,
-                                movieSlug = activeMovieSlug,
-                                episodeId = currentEpisode.id,
-                                positionMs = currentPosition,
-                                durationMs = durationToSave
-                            )
-                        )
-                        val universalHistoryId = when {
-                            !movieTmdbId.isNullOrBlank() -> "tmdb:$movieTmdbId"
-                            activeMovieSlug.startsWith("tt", ignoreCase = true) -> "imdb:$activeMovieSlug"
-                            else -> "$activeProviderId:$activeMovieSlug"
-                        }
-                        historyDao.upsert(
-                            HistoryEntity(
-                                id = universalHistoryId,
-                                providerId = activeProviderId,
-                                movieSlug = activeMovieSlug,
-                                movieName = movieName,
-                                thumbUrl = movieThumb,
-                                lastEpisodeId = currentEpisode.id,
-                                lastEpisodeName = currentEpisode.name,
-                                positionMs = currentPosition,
-                                durationMs = durationToSave
-                            )
-                        )
-                        if (universalHistoryId.startsWith("tmdb:") || universalHistoryId.startsWith("imdb:")) {
-                            historyDao.deleteDuplicatesByNameOrSlug(universalHistoryId, movieName, activeMovieSlug)
-                            historyDao.delete("$activeProviderId:$activeMovieSlug")
-                        } else {
-                            historyDao.deleteDuplicatesByName(universalHistoryId, movieName)
-                        }
-                    } catch (_: Exception) {}
+                    persistLocalWatchProgress(
+                        playbackProgressDao, historyDao,
+                        activeProviderId, activeMovieSlug, movieTmdbId, movieName, movieThumb,
+                        currentEpisode.id, currentEpisode.name, currentPosition, durationToSave
+                    )
                 }
             }
             delay(1000)
@@ -1477,21 +1450,20 @@ fun PlayerScreen(
     }
 
     // Coroutine thời gian thực hiển thị phụ đề với độ trễ (Offset) tuỳ chỉnh
-    LaunchedEffect(currentSubCues, currentSubOffsetMs, selectedSubtitleTrackId, activePlayerView) {
+    LaunchedEffect(currentSubCues, currentSubOffsetMs, selectedSubtitleTrackId, activeSubtitleView) {
         if (selectedSubtitleTrackId == "off" || selectedSubtitleTrackId == null || currentSubCues.isEmpty()) {
-            activePlayerView?.subtitleView?.setCues(emptyList())
+            activeSubtitleView?.setCues(emptyList())
             return@LaunchedEffect
         }
         try {
             while (true) {
-                val p = exoPlayerManager.player
-                val pos = p.currentPosition
+                val pos = exoPlayerManager.getCurrentPositionMs()
                 val effectivePos = pos - currentSubOffsetMs
                 val matching = currentSubCues.filter { cue ->
                     cue.startTimeMs <= effectivePos && effectivePos <= cue.endTimeMs
                 }
                 if (matching.isEmpty()) {
-                    activePlayerView?.subtitleView?.setCues(emptyList())
+                    activeSubtitleView?.setCues(emptyList())
                 } else {
                     // Ghép nối các dòng phụ đề đồng thời thành các dòng riêng biệt (<br/>) trong 1 Cue duy nhất
                     // để SubtitleView vẽ các dòng xếp tầng mượt mà, triệt tiêu 100% hiện tượng đè chồng chữ
@@ -1503,16 +1475,16 @@ fun PlayerScreen(
                         val cue = androidx.media3.common.text.Cue.Builder()
                             .setText(android.text.Html.fromHtml(combinedHtml, android.text.Html.FROM_HTML_MODE_LEGACY))
                             .build()
-                        activePlayerView?.subtitleView?.setCues(listOf(cue))
+                        activeSubtitleView?.setCues(listOf(cue))
                     } else {
-                        activePlayerView?.subtitleView?.setCues(emptyList())
+                        activeSubtitleView?.setCues(emptyList())
                     }
                 }
                 delay(40)
             }
         } finally {
             if (selectedSubtitleTrackId == "off" || selectedSubtitleTrackId == null || currentSubCues.isEmpty()) {
-                activePlayerView?.subtitleView?.setCues(emptyList())
+                activeSubtitleView?.setCues(emptyList())
             }
         }
     }
@@ -1913,7 +1885,12 @@ fun PlayerScreen(
                     activeOnlineSubId = null; isSubtitleDisabled = false; currentSubCues = emptyList(); currentSubOffsetMs = 0L
                     customSubtitleTracks.clear(); subtitleCuesMap.clear(); stremioAddonSubsMap.clear()
                     mpvPendingStartMs = startPos
-                    if (activeEngine == "mpv") exoPlayerManager.player.stop() else exoPlayerManager.prepareStream(stream, startPositionMs = startPos)
+                    if (activeEngine == "mpv") {
+                        exoPlayerManager.player.stop()
+                        if (startPos > 0L) mpvView?.seekToMs(startPos)
+                    } else {
+                        exoPlayerManager.prepareStream(stream, startPositionMs = startPos)
+                    }
                     exoPlayerManager.setPlaybackSpeed(currentSpeed)
                     loadStreamSubtitles(stream)
                     loadStremioAddonSubtitles(force = false)
@@ -1926,10 +1903,9 @@ fun PlayerScreen(
                         isSubtitleDisabled = true
                         selectedSubtitleTrackId = "off"
                         currentSubCues = emptyList()
-                        activePlayerView?.subtitleView?.setCues(emptyList())
+                        activeSubtitleView?.setCues(emptyList())
                         exoPlayerManager.setSubtitleTrack(null)
-                        exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                            .buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
+                        disableBuiltInSubRenderers(exoPlayerManager)
                         subRestored = true
                     } else if (savedTrackId != null) {
                         if (savedTrackId.startsWith("cached_gemini_") || savedTrackId.startsWith("custom_gemini_")) {
@@ -1959,7 +1935,7 @@ fun PlayerScreen(
                                         customSubtitleTracks.add(0, track)
                                         subtitleCuesMap[customId] = cues
                                         subtitleCuesMap[label] = cues
-                                        val streamSubs = exoPlayerManager.getSubtitleTracks()
+                                        val streamSubs = if (activeEngine == "mpv") mapMpvSubtitleTracks(mpvView) else exoPlayerManager.getSubtitleTracks()
                                         subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, streamSubs)
 
                                         currentSubCues = cues
@@ -1968,10 +1944,7 @@ fun PlayerScreen(
                                         selectedSubtitleTrackId = customId
                                         activeOnlineSubId = null
                                         selectedLangGroup = "vi"
-                                        exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                                            .buildUpon()
-                                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                                            .build()
+                                        disableBuiltInSubRenderers(exoPlayerManager)
                                         subRestored = true
                                     }
                                 } catch (_: Exception) {}
@@ -1995,15 +1968,12 @@ fun PlayerScreen(
                                         val savedLang = subtitleManager.cacheManager.getSavedSubtitleLanguage(activeMovieSlug, currentEpisode.id, movieTmdbId)
                                             ?: "vi"
                                         customSubtitleTracks.removeAll { it.id.startsWith("online_") }
-                                        val streamSubs = exoPlayerManager.getSubtitleTracks()
+                                        val streamSubs = if (activeEngine == "mpv") mapMpvSubtitleTracks(mpvView) else exoPlayerManager.getSubtitleTracks()
                                         subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, streamSubs)
                                         selectedLangGroup = savedLang
 
                                         exoPlayerManager.setSubtitleTrack(null)
-                                        exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                                            .buildUpon()
-                                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                                            .build()
+                                        disableBuiltInSubRenderers(exoPlayerManager)
                                         subRestored = true
                                     }
                                 } catch (_: Exception) {}
@@ -2016,15 +1986,12 @@ fun PlayerScreen(
                                 val cues = subtitleCuesMap[matchedStreamSub.url] ?: subtitleCuesMap[matchedStreamSub.label]
                                 if (cues != null && cues.isNotEmpty()) {
                                     currentSubCues = cues
-                                    exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                                        .buildUpon()
-                                        .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                                        .build()
+                                    disableBuiltInSubRenderers(exoPlayerManager)
                                 }
                                 currentSubOffsetMs = subtitleManager.cacheManager.getSubtitleOffset(activeProviderId, activeMovieSlug, currentEpisode.id, matchedStreamSub.url, movieTmdbId)
                                 subRestored = true
                             } else {
-                                val containerSubs = exoPlayerManager.getSubtitleTracks()
+                                val containerSubs = if (activeEngine == "mpv") mapMpvSubtitleTracks(mpvView) else exoPlayerManager.getSubtitleTracks()
                                 val matchedContainerSub = containerSubs.firstOrNull { it.id == savedTrackId || it.label == savedTrackId }
                                 if (matchedContainerSub != null) {
                                     val cues = subtitleCuesMap[matchedContainerSub.id] ?: subtitleCuesMap[matchedContainerSub.label]
@@ -2032,10 +1999,7 @@ fun PlayerScreen(
                                     currentSubOffsetMs = subtitleManager.cacheManager.getSubtitleOffset(activeProviderId, activeMovieSlug, currentEpisode.id, matchedContainerSub.id, movieTmdbId)
                                     if (cues != null && cues.isNotEmpty()) {
                                         currentSubCues = cues
-                                        exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                                            .buildUpon()
-                                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                                            .build()
+                                        disableBuiltInSubRenderers(exoPlayerManager)
                                     } else {
                                         exoPlayerManager.setSubtitleTrack(matchedContainerSub)
                                     }
@@ -2062,8 +2026,7 @@ fun PlayerScreen(
                                 selectedSubtitleTrackId = geminiTrack.id
                                 activeOnlineSubId = null
                                 selectedLangGroup = "vi"
-                                exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                                    .buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
+                                disableBuiltInSubRenderers(exoPlayerManager)
                             }
                         } else if (viSub != null) {
                             // Tự động ưu tiên phụ đề tiếng Việt từ luồng phát (như VSMov)
@@ -2071,8 +2034,7 @@ fun PlayerScreen(
                             val cues = subtitleCuesMap[viSub.url] ?: subtitleCuesMap[viSub.label]
                             if (cues != null && cues.isNotEmpty()) {
                                 currentSubCues = cues
-                                exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                                    .buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
+                                disableBuiltInSubRenderers(exoPlayerManager)
                             }
                             currentSubOffsetMs = subtitleManager.cacheManager.getSubtitleOffset(activeProviderId, activeMovieSlug, currentEpisode.id, viSub.url, movieTmdbId)
                             subRestored = true
@@ -2097,8 +2059,17 @@ fun PlayerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            val finalPos = exoPlayerManager.player.currentPosition.takeIf { it > 0 } ?: currentPosition
-            val finalDur = (exoPlayerManager.player.duration.takeIf { it > 0 } ?: totalDuration).takeIf { it > 0 } ?: effectiveTotalDuration
+            val finalPos = exoPlayerManager.getCurrentPositionMs().takeIf { it > 0 } ?: currentPosition
+            val finalDur = (exoPlayerManager.getDurationMs().takeIf { it > 0 } ?: totalDuration).takeIf { it > 0 } ?: effectiveTotalDuration
+            if (finalPos > 2_000L && !showResumePromptDialog) {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                    persistLocalWatchProgress(
+                        playbackProgressDao, historyDao,
+                        activeProviderId, activeMovieSlug, movieTmdbId, movieName, movieThumb,
+                        currentEpisode.id, currentEpisode.name, finalPos, finalDur
+                    )
+                }
+            }
             if (finalPos > 0 && finalDur > 0) {
                 com.jkhx.player.sync.SyncManager.getInstance(context).pushQuickProgressSync(
                     providerId = activeProviderId,
@@ -2112,6 +2083,7 @@ fun PlayerScreen(
                 )
             }
             exitWebCustomView()
+            exoPlayerManager.onSeekCallback = null
             exoPlayerManager.release()
             activeWebView?.apply {
                 loadUrl("about:blank")
@@ -2160,16 +2132,16 @@ fun PlayerScreen(
                         if (!isLocked) {
                             lastInteractionTime = System.currentTimeMillis()
                             val width = size.width
-                            val player = exoPlayerManager.player
+                            val curPos = exoPlayerManager.getCurrentPositionMs()
                             if (offset.x < width / 2) {
                                 // Tua lùi 10s
-                                val target = (player.currentPosition - 10_000).coerceAtLeast(0L)
+                                val target = (curPos - 10_000).coerceAtLeast(0L)
                                 exoPlayerManager.seekTo(target)
                                 showHud(HudIndicatorType.SEEK_REWIND, 10f)
                             } else {
                                 // Tua tới 10s
-                                val maxDur = player.duration.coerceAtLeast(0L)
-                                val target = if (maxDur > 0) (player.currentPosition + 10_000).coerceAtMost(maxDur) else player.currentPosition + 10_000
+                                val maxDur = exoPlayerManager.getDurationMs().takeIf { it > 0 } ?: totalDuration.coerceAtLeast(0L)
+                                val target = if (maxDur > 0) (curPos + 10_000).coerceAtMost(maxDur) else curPos + 10_000
                                 exoPlayerManager.seekTo(target)
                                 showHud(HudIndicatorType.SEEK_FORWARD, 10f)
                             }
@@ -2206,7 +2178,7 @@ fun PlayerScreen(
                             totalDragX = 0f
                             totalDragY = 0f
                             currentSeekDeltaMs = 0L
-                            dragStartPosMs = exoPlayerManager.player.currentPosition.coerceAtLeast(0L)
+                            dragStartPosMs = exoPlayerManager.getCurrentPositionMs().coerceAtLeast(0L)
 
                             if (isLeftRegion) {
                                 val window = activity?.window
@@ -2238,7 +2210,7 @@ fun PlayerScreen(
                         }
                         if (dragDirection == 1) {
                             // Chỉ thực hiện seekTo khi người dùng thả tay ra khỏi cảm ứng
-                            val maxDur = (exoPlayerManager.player.duration.takeIf { it > 0 } ?: totalDuration).coerceAtLeast(0L)
+                            val maxDur = (exoPlayerManager.getDurationMs().takeIf { it > 0 } ?: totalDuration).coerceAtLeast(0L)
                             val finalTarget = if (maxDur > 0) {
                                 (dragStartPosMs + currentSeekDeltaMs).coerceIn(0L, maxDur)
                             } else {
@@ -2302,7 +2274,7 @@ fun PlayerScreen(
                                 val deltaFractionX = dragAmount.x / size.width.toFloat()
                                 currentSeekDeltaMs += (deltaFractionX * maxSeekWindow).toLong()
 
-                                val maxDur = ((exoPlayerManager.player.duration.takeIf { it > 0 } ?: totalDuration).takeIf { it > 0 } ?: effectiveTotalDuration).coerceAtLeast(0L)
+                                val maxDur = ((exoPlayerManager.getDurationMs().takeIf { it > 0 } ?: totalDuration).takeIf { it > 0 } ?: effectiveTotalDuration).coerceAtLeast(0L)
                                 val targetMs = if (maxDur > 0) {
                                     (dragStartPosMs + currentSeekDeltaMs).coerceIn(0L, maxDur)
                                 } else {
@@ -2395,14 +2367,15 @@ fun PlayerScreen(
                         return@onPreviewKeyEvent true
                     }
                     KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                        val target = (exoPlayerManager.player.currentPosition - 10_000).coerceAtLeast(0L)
+                        val target = (exoPlayerManager.getCurrentPositionMs() - 10_000).coerceAtLeast(0L)
                         exoPlayerManager.seekTo(target)
                         showHud(HudIndicatorType.SEEK_REWIND, 10f)
                         return@onPreviewKeyEvent true
                     }
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                        val maxDur = exoPlayerManager.player.duration.coerceAtLeast(0L)
-                        val target = if (maxDur > 0) (exoPlayerManager.player.currentPosition + 10_000).coerceAtMost(maxDur) else exoPlayerManager.player.currentPosition + 10_000
+                        val maxDur = exoPlayerManager.getDurationMs().takeIf { it > 0 } ?: totalDuration.coerceAtLeast(0L)
+                        val curPos = exoPlayerManager.getCurrentPositionMs()
+                        val target = if (maxDur > 0) (curPos + 10_000).coerceAtMost(maxDur) else curPos + 10_000
                         exoPlayerManager.seekTo(target)
                         showHud(HudIndicatorType.SEEK_FORWARD, 10f)
                         return@onPreviewKeyEvent true
@@ -2433,14 +2406,15 @@ fun PlayerScreen(
                 if (!isAnyOverlayOpen && !isWebViewMode && !isLocked && !showControls) {
                     when (nativeCode) {
                         KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            val target = (exoPlayerManager.player.currentPosition - 10_000).coerceAtLeast(0L)
+                            val target = (exoPlayerManager.getCurrentPositionMs() - 10_000).coerceAtLeast(0L)
                             exoPlayerManager.seekTo(target)
                             showHud(HudIndicatorType.SEEK_REWIND, 10f)
                             return@onPreviewKeyEvent true
                         }
                         KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            val maxDur = exoPlayerManager.player.duration.coerceAtLeast(0L)
-                            val target = if (maxDur > 0) (exoPlayerManager.player.currentPosition + 10_000).coerceAtMost(maxDur) else exoPlayerManager.player.currentPosition + 10_000
+                            val maxDur = exoPlayerManager.getDurationMs().takeIf { it > 0 } ?: totalDuration.coerceAtLeast(0L)
+                            val curPos = exoPlayerManager.getCurrentPositionMs()
+                            val target = if (maxDur > 0) (curPos + 10_000).coerceAtMost(maxDur) else curPos + 10_000
                             exoPlayerManager.seekTo(target)
                             showHud(HudIndicatorType.SEEK_FORWARD, 10f)
                             return@onPreviewKeyEvent true
@@ -2484,17 +2458,45 @@ fun PlayerScreen(
         // 2. Chế độ phát Native (ExoPlayer hoặc MPV phần mềm)
         else if (resolvedStream != null) {
             PlayerVideoSurfaceHost(
-                activeEngine, exoPlayerManager, mpvView, { mpvView = it }, resolvedStream, mpvPendingStartMs, currentSpeed, settingsManager,
-                resizeModes[resizeModeIndex].first, subtitleTextSize, subtitleIsBold, subtitleTextColor, subtitleTextOpacity,
-                subtitleIsOutline, subtitleOutlineColor, subtitleBottomMargin, isLandscape, { activePlayerView = it }, { isDraggingSlider || isSeeking }
-            ) { pos, dur, playing, buffering ->
-                if (pos >= 0L) currentPosition = pos
-                if (dur > 0L) totalDuration = dur
-                isPlaying = playing; isPlayerBuffering = buffering
-                if ((playing || pos > 0L) && !hasPlaybackStarted && !isLoading) {
-                    hasPlaybackStarted = true; showControls = true; lastInteractionTime = System.currentTimeMillis()
+                activeEngine = activeEngine,
+                exoPlayerManager = exoPlayerManager,
+                mpvView = mpvView,
+                onMpvViewReady = { mpvView = it },
+                resolvedStream = resolvedStream,
+                pendingStartMs = mpvPendingStartMs,
+                currentSpeed = currentSpeed,
+                settingsManager = settingsManager,
+                resizeMode = resizeModes[resizeModeIndex].first,
+                subtitleTextSize = subtitleTextSize,
+                subtitleIsBold = subtitleIsBold,
+                subtitleTextColor = subtitleTextColor,
+                subtitleTextOpacity = subtitleTextOpacity,
+                subtitleIsOutline = subtitleIsOutline,
+                subtitleOutlineColor = subtitleOutlineColor,
+                subtitleBottomMargin = subtitleBottomMargin,
+                isLandscape = isLandscape,
+                onActivePlayerViewChange = { activePlayerView = it },
+                onActiveSubtitleViewChange = { activeSubtitleView = it },
+                isDraggingOrSeeking = { isDraggingSlider || isSeeking },
+                onMpvTracksChanged = { subs, audios ->
+                    audioTracks = audios
+                    subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, subs)
+                    syncMpvSubtitleSelection(
+                        subs, customSubtitleTracks, subtitleCuesMap, subtitleManager.cacheManager, exoPlayerManager,
+                        activeProviderId, activeMovieSlug, currentEpisode.id, movieTmdbId, isSubtitleDisabled,
+                        selectedSubtitleTrackId, currentSubCues.isNotEmpty(), hasInitialSubSelected, activeSubtitleView,
+                        { selectedSubtitleTrackId = it }, { currentSubCues = it }, { currentSubOffsetMs = it }, { hasInitialSubSelected = true }
+                    )
+                },
+                onMpvProgressUpdate = { pos, dur, playing, buffering ->
+                    if (pos >= 0L) currentPosition = pos
+                    if (dur > 0L) totalDuration = dur
+                    isPlaying = playing; isPlayerBuffering = buffering
+                    if ((playing || pos > 0L) && !hasPlaybackStarted && !isLoading) {
+                        hasPlaybackStarted = true; showControls = true; lastInteractionTime = System.currentTimeMillis()
+                    }
                 }
-            }
+            )
         }
         // 3-6. HUD Overlays, Buffering & Lock indicators
         PlayerHudOverlays(
@@ -2646,6 +2648,9 @@ fun PlayerScreen(
                 isPlaybackStartedEffective = isPlaybackStartedEffective,
                 isLoading = isLoading,
                 isPlayerBuffering = isPlayerBuffering,
+                activeEngine = activeEngine,
+                downloadSpeedText = downloadSpeedText,
+                bufferedStatsText = bufferedStatsText,
                 hudType = hudType,
                 isDraggingGesture = isDraggingGesture,
                 isPlaying = isPlaying,
@@ -2742,8 +2747,8 @@ fun PlayerScreen(
                 showSettingsDialog = false
             },
             onOpenExternalPlayer = {
-                exoPlayerManager.player.pause()
-                val pos = exoPlayerManager.player.currentPosition.coerceAtLeast(0L)
+                exoPlayerManager.pause()
+                val pos = exoPlayerManager.getCurrentPositionMs().coerceAtLeast(0L)
                 ExternalPlayerHelper.launchFromActiveSession(context, currentEpisode, pos)
             }
         )
@@ -2762,6 +2767,7 @@ fun PlayerScreen(
                 activeOnlineSubId = null
                 ttsManager.stopAudio()
                 currentSubCues = emptyList()
+                activeSubtitleView?.setCues(emptyList())
                 exoPlayerManager.setSubtitleTrack(null)
             },
             subtitleTracks = subtitleTracks,
@@ -2793,10 +2799,7 @@ fun PlayerScreen(
                     )
                     currentSubOffsetMs = savedOffset
                     subtitleManager.cacheManager.saveSavedSubtitleTrack(activeProviderId, activeMovieSlug, currentEpisode.id, opt.id, tmdbId = movieTmdbId)
-                    exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                        .buildUpon()
-                        .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                        .build()
+                    disableBuiltInSubRenderers(exoPlayerManager)
                 } else {
                     currentSubCues = emptyList()
                     exoPlayerManager.setSubtitleTrack(opt)
@@ -2810,10 +2813,7 @@ fun PlayerScreen(
                                     subtitleCuesMap[matchedSub.label] = parsed
                                     if (selectedSubtitleTrackId == opt.id) {
                                         currentSubCues = parsed
-                                        exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
-                                            .buildUpon()
-                                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
-                                            .build()
+                                        disableBuiltInSubRenderers(exoPlayerManager)
                                     }
                                 }
                             }
@@ -2846,7 +2846,7 @@ fun PlayerScreen(
                 coroutineScope.launch {
                     isAiSyncing = true
                     try {
-                        val pos = exoPlayerManager.player.currentPosition
+                        val pos = exoPlayerManager.getCurrentPositionMs()
                         val apiKey = ttsApiKey.trim()
                         val calculatedOffset = withContext(Dispatchers.IO) {
                             performAiSubtitleSync(pos, currentSubCues, currentSubOffsetMs, apiKey)
@@ -2958,12 +2958,14 @@ fun PlayerScreen(
             isLandscape = isLandscape,
             onResume = {
                 showResumePromptDialog = false
+                mpvPendingStartMs = resumeTargetPositionMs
                 currentPosition = resumeTargetPositionMs
                 exoPlayerManager.seekTo(resumeTargetPositionMs)
                 Toast.makeText(context, context.getString(R.string.player_resume_toast, formatTime(resumeTargetPositionMs)), Toast.LENGTH_SHORT).show()
             },
             onRestart = {
                 showResumePromptDialog = false
+                mpvPendingStartMs = 0L
                 resumeTargetPositionMs = 0L
                 currentPosition = 0L
                 exoPlayerManager.seekTo(0L)

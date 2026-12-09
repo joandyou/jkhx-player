@@ -24,11 +24,19 @@ class TtsManager(
     private val context: Context,
     private val okHttpClient: OkHttpClient,
     private val videoPlayerProvider: () -> ExoPlayer?,
-    private var config: TtsConfig = TtsConfig()
+    private var config: TtsConfig = TtsConfig(),
+    private val positionProvider: () -> Long = { videoPlayerProvider()?.currentPosition ?: 0L },
+    private val hasTargetProvider: () -> Boolean = { videoPlayerProvider() != null },
+    private val volumeGetter: () -> Float = { videoPlayerProvider()?.volume ?: 1.0f },
+    private val volumeSetter: (Float) -> Unit = { vol -> videoPlayerProvider()?.volume = vol }
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val cacheManager = TtsCacheManager(context)
-    val duckingController = AudioDuckingController(videoPlayerProvider)
+    val duckingController = AudioDuckingController(
+        hasTarget = hasTargetProvider,
+        getVolume = volumeGetter,
+        setVolume = volumeSetter
+    )
 
     private val systemEngine by lazy { SystemTtsEngine(context) }
     private var geminiEngine: GeminiTtsEngine? = null
@@ -96,7 +104,7 @@ class TtsManager(
             prefetchJob?.cancel()
             pendingFetchKeys.clear()
             lastPrefetchedPositionMs = -1L
-            val curPos = videoPlayerProvider()?.currentPosition ?: 0L
+            val curPos = positionProvider()
             triggerPrefetch(curPos, force = true)
         }
 
@@ -124,7 +132,7 @@ class TtsManager(
         currentCues = cues.sortedBy { it.startTimeMs }
         lastPlayedCueIndex = -1
         lastPrefetchedPositionMs = -1L
-        val curPos = videoPlayerProvider()?.currentPosition ?: 0L
+        val curPos = positionProvider()
         triggerPrefetch(curPos, force = true)
     }
 

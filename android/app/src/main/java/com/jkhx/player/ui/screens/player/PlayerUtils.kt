@@ -553,5 +553,142 @@ suspend fun resolveTorrentStreamUrl(
     )
 }
 
+/**
+ * Tắt bộ render phụ đề tích hợp của cả ExoPlayer và MPV khi dùng lớp SubtitleView chung.
+ */
+fun disableBuiltInSubRenderers(exoPlayerManager: com.jkhx.player.core.player.ExoPlayerManager) {
+    exoPlayerManager.player.trackSelectionParameters = exoPlayerManager.player.trackSelectionParameters
+        .buildUpon()
+        .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
+        .build()
+    exoPlayerManager.setMpvSubtitleVisibility(false)
+}
+
+/**
+ * Lưu đồng bộ vị trí đang xem vào Room DB cho cả lịch sử chung và tiến trình từng tập.
+ */
+suspend fun persistLocalWatchProgress(
+    playbackProgressDao: com.jkhx.player.core.database.dao.PlaybackProgressDao,
+    historyDao: com.jkhx.player.core.database.dao.HistoryDao,
+    providerId: String,
+    movieSlug: String,
+    movieTmdbId: String?,
+    movieName: String,
+    movieThumb: String?,
+    episodeId: String,
+    episodeName: String,
+    positionMs: Long,
+    durationMs: Long
+) {
+    if (positionMs <= 2_000L) return
+    try {
+        playbackProgressDao.saveProgress(
+            com.jkhx.player.core.database.entity.PlaybackProgressEntity(
+                id = "$providerId:$movieSlug:$episodeId",
+                providerId = providerId,
+                movieSlug = movieSlug,
+                episodeId = episodeId,
+                positionMs = positionMs,
+                durationMs = durationMs
+            )
+        )
+        val universalHistoryId = when {
+            !movieTmdbId.isNullOrBlank() -> "tmdb:$movieTmdbId"
+            movieSlug.startsWith("tt", ignoreCase = true) -> "imdb:$movieSlug"
+            else -> "$providerId:$movieSlug"
+        }
+        historyDao.upsert(
+            com.jkhx.player.core.database.entity.HistoryEntity(
+                id = universalHistoryId,
+                providerId = providerId,
+                movieSlug = movieSlug,
+                movieName = movieName,
+                thumbUrl = movieThumb,
+                lastEpisodeId = episodeId,
+                lastEpisodeName = episodeName,
+                positionMs = positionMs,
+                durationMs = durationMs
+            )
+        )
+        if (universalHistoryId.startsWith("tmdb:") || universalHistoryId.startsWith("imdb:")) {
+            historyDao.deleteDuplicatesByNameOrSlug(universalHistoryId, movieName, movieSlug)
+            historyDao.delete("$providerId:$movieSlug")
+        } else {
+            historyDao.deleteDuplicatesByName(universalHistoryId, movieName)
+        }
+    } catch (_: Exception) {}
+}
+
+/**
+ * Đồng bộ khôi phục/chọn phụ đề tích hợp MPV khi danh sách track của MPV được cập nhật.
+ */
+fun syncMpvSubtitleSelection(
+    subs: List<SubtitleTrackOption>,
+    customSubtitleTracks: List<SubtitleTrackOption>,
+    subtitleCuesMap: Map<String, List<SubtitleCue>>,
+    subtitleCacheManager: com.jkhx.player.core.player.subtitle.cache.SubtitleCacheManager,
+    exoPlayerManager: com.jkhx.player.core.player.ExoPlayerManager,
+    providerId: String,
+    movieSlug: String,
+    episodeId: String,
+    movieTmdbId: String?,
+    isSubtitleDisabled: Boolean,
+    selectedSubtitleTrackId: String?,
+    hasCustomCues: Boolean,
+    hasInitialSubSelected: Boolean,
+    activeSubtitleView: SubtitleView?,
+    onSelectedTrackChange: (String) -> Unit,
+    onCuesChange: (List<SubtitleCue>) -> Unit,
+    onOffsetChange: (Long) -> Unit,
+    onInitialSubSelected: () -> Unit
+) {
+    if (isSubtitleDisabled || selectedSubtitleTrackId == "off") {
+        onSelectedTrackChange("off")
+        onCuesChange(emptyList())
+        activeSubtitleView?.setCues(emptyList())
+        exoPlayerManager.setMpvSubtitleVisibility(false)
+        return
+    }
+    if (customSubtitleTracks.any { it.id == selectedSubtitleTrackId } ||
+        selectedSubtitleTrackId?.startsWith("online_") == true ||
+        hasCustomCues
+    ) {
+        exoPlayerManager.setMpvSubtitleVisibility(false)
+        return
+    }
+    val savedTrackId = subtitleCacheManager.getSavedSubtitleTrack(providerId, movieSlug, episodeId, movieTmdbId)
+    val matchedSaved = if (savedTrackId != null && savedTrackId != "off") {
+        subs.firstOrNull { it.id == savedTrackId || it.label == savedTrackId }
+    } else null
+    if (matchedSaved != null) {
+        onSelectedTrackChange(matchedSaved.id)
+        onOffsetChange(subtitleCacheManager.getSubtitleOffset(providerId, movieSlug, episodeId, matchedSaved.id, movieTmdbId))
+        val cues = subtitleCuesMap[matchedSaved.id] ?: subtitleCuesMap[matchedSaved.label]
+        if (!cues.isNullOrEmpty()) {
+            onCuesChange(cues)
+            disableBuiltInSubRenderers(exoPlayerManager)
+        } else {
+            exoPlayerManager.setSubtitleTrack(matchedSaved)
+        }
+        return
+    }
+    val selectedSub = subs.firstOrNull { it.isSelected }
+    if (selectedSub != null) {
+        onSelectedTrackChange(selectedSub.id)
+        val cues = subtitleCuesMap[selectedSub.id] ?: subtitleCuesMap[selectedSub.label]
+        if (!cues.isNullOrEmpty()) {
+            onCuesChange(cues)
+            disableBuiltInSubRenderers(exoPlayerManager)
+        }
+    } else if (!hasInitialSubSelected && subs.isNotEmpty() && savedTrackId == null) {
+        onInitialSubSelected()
+        val chosen = subs.firstOrNull {
+            it.language?.equals("vi", true) == true || it.language?.contains("vie", true) == true || it.label.contains("việt", true)
+        } ?: subs.firstOrNull { it.language?.equals("en", true) == true || it.language?.contains("eng", true) == true }
+            ?: subs.first()
+        onSelectedTrackChange(chosen.id)
+        exoPlayerManager.setSubtitleTrack(chosen)
+    }
+}
 
 

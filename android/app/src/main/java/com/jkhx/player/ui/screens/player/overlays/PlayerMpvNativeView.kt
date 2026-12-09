@@ -2,6 +2,8 @@ package com.jkhx.player.ui.screens.player.overlays
 
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -13,54 +15,108 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import com.jkhx.player.core.model.EpisodeStream
 import com.jkhx.player.core.player.AudioTrackOption
 import com.jkhx.player.core.player.ExoPlayerManager
 import com.jkhx.player.core.player.JkhxMpvSurfaceView
 import com.jkhx.player.core.player.MpvHwdecMode
+import com.jkhx.player.core.player.SubtitleTrackOption
 import com.jkhx.player.settings.SettingsManager
+import com.jkhx.player.ui.screens.player.applySubtitleAppearance
 import kotlinx.coroutines.delay
 
 /**
- * AndroidView bao bọc JkhxMpvSurfaceView (libmpv) cho trình phát phần mềm nội bộ.
+ * AndroidView bao bọc JkhxMpvSurfaceView (libmpv) + SubtitleView overlay cho trình phát MPV nội bộ.
  */
+@OptIn(UnstableApi::class)
 @Composable
 fun PlayerMpvNativeView(
     hwdecMode: MpvHwdecMode,
     resizeMode: Int,
+    subtitleTextSize: Float,
+    subtitleIsBold: Boolean,
+    subtitleTextColor: Int,
+    subtitleTextOpacity: Int,
+    subtitleIsOutline: Boolean,
+    subtitleOutlineColor: Int,
+    subtitleBottomMargin: Int,
+    isLandscape: Boolean,
     onMpvViewReady: (JkhxMpvSurfaceView?) -> Unit,
+    onActiveSubtitleViewChange: (SubtitleView?) -> Unit,
     modifier: Modifier = Modifier.fillMaxSize()
 ) {
     var createdView by remember { mutableStateOf<JkhxMpvSurfaceView?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
+            onActiveSubtitleViewChange(null)
             createdView?.safeDestroy()
             createdView = null
             onMpvViewReady(null)
         }
     }
 
-    AndroidView(
-        factory = { ctx ->
-            JkhxMpvSurfaceView(ctx).apply {
-                keepScreenOn = true
-                setHwdecMode(hwdecMode)
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = { ctx ->
+                JkhxMpvSurfaceView(ctx).apply {
+                    keepScreenOn = true
+                    setHwdecMode(hwdecMode)
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    createdView = this
+                    onMpvViewReady(this)
+                }
+            },
+            update = { view ->
+                view.setHwdecMode(hwdecMode)
+                view.setAspectRatioMode(resizeMode)
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        AndroidView(
+            factory = { ctx ->
+                SubtitleView(ctx).apply {
+                    onActiveSubtitleViewChange(this)
+                    applySubtitleAppearance(
+                        this,
+                        subtitleTextSize,
+                        subtitleIsBold,
+                        subtitleTextColor,
+                        subtitleTextOpacity,
+                        subtitleIsOutline,
+                        subtitleOutlineColor,
+                        subtitleBottomMargin,
+                        isLandscape
+                    )
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+            },
+            update = { sv ->
+                applySubtitleAppearance(
+                    sv,
+                    subtitleTextSize,
+                    subtitleIsBold,
+                    subtitleTextColor,
+                    subtitleTextOpacity,
+                    subtitleIsOutline,
+                    subtitleOutlineColor,
+                    subtitleBottomMargin,
+                    isLandscape
                 )
-                createdView = this
-                onMpvViewReady(this)
-            }
-        },
-        update = { view ->
-            view.setHwdecMode(hwdecMode)
-            view.setAspectRatioMode(resizeMode)
-        },
-        modifier = modifier
-    )
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
 
 fun buildProxyUrlForMpv(settingsManager: SettingsManager): String? {
@@ -85,7 +141,8 @@ fun MpvStreamSyncEffect(
     currentSpeed: Float,
     settingsManager: SettingsManager,
     isDraggingOrSeeking: () -> Boolean,
-    onProgressUpdate: (posMs: Long, durMs: Long, playing: Boolean, buffering: Boolean) -> Unit
+    onProgressUpdate: (posMs: Long, durMs: Long, playing: Boolean, buffering: Boolean) -> Unit,
+    onMpvTracksChanged: (List<SubtitleTrackOption>, List<AudioTrackOption>) -> Unit = { _, _ -> }
 ) {
     LaunchedEffect(activeEngine, mpvView, resolvedStream?.url) {
         if (activeEngine != "mpv" || mpvView == null || resolvedStream == null) return@LaunchedEffect
@@ -100,12 +157,25 @@ fun MpvStreamSyncEffect(
 
     LaunchedEffect(activeEngine, mpvView) {
         if (activeEngine != "mpv" || mpvView == null) return@LaunchedEffect
+        var lastTrackSignature = ""
         while (true) {
+            mpvView.consumePendingSeekIfReady()
             val pos = if (!isDraggingOrSeeking()) mpvView.currentPositionMs() else -1L
             val dur = mpvView.durationMs()
             val playing = mpvView.isPlayingNow()
             val buffering = mpvView.isBufferingNow()
             onProgressUpdate(pos, dur, playing, buffering)
+
+            if (dur > 0L) {
+                val subs = mapMpvSubtitleTracks(mpvView)
+                val audios = mapMpvAudioTracks(mpvView)
+                val sig = subs.joinToString(",") { "${it.id}:${it.isSelected}" } + "|" +
+                    audios.joinToString(",") { "${it.id}:${it.isSelected}" }
+                if (sig != lastTrackSignature) {
+                    lastTrackSignature = sig
+                    onMpvTracksChanged(subs, audios)
+                }
+            }
             delay(350)
         }
     }
@@ -123,6 +193,20 @@ fun mapMpvAudioTracks(mpv: JkhxMpvSurfaceView?): List<AudioTrackOption> {
             bitrate = 0,
             mimeType = t.codec,
             roleFlags = 0,
+            isSelected = t.isSelected,
+            groupIndex = t.id,
+            trackIndex = 0
+        )
+    }
+}
+
+fun mapMpvSubtitleTracks(mpv: JkhxMpvSurfaceView?): List<SubtitleTrackOption> {
+    if (mpv == null) return emptyList()
+    return mpv.getTracks("sub").map { t ->
+        SubtitleTrackOption(
+            id = "mpv_sub_${t.id}",
+            label = t.name,
+            language = t.language,
             isSelected = t.isSelected,
             groupIndex = t.id,
             trackIndex = 0
@@ -150,7 +234,9 @@ fun PlayerVideoSurfaceHost(
     subtitleBottomMargin: Int,
     isLandscape: Boolean,
     onActivePlayerViewChange: (PlayerView) -> Unit,
+    onActiveSubtitleViewChange: (SubtitleView?) -> Unit,
     isDraggingOrSeeking: () -> Boolean,
+    onMpvTracksChanged: (List<SubtitleTrackOption>, List<AudioTrackOption>) -> Unit = { _, _ -> },
     onMpvProgressUpdate: (posMs: Long, durMs: Long, playing: Boolean, buffering: Boolean) -> Unit
 ) {
     MpvStreamSyncEffect(
@@ -161,17 +247,27 @@ fun PlayerVideoSurfaceHost(
         currentSpeed = currentSpeed,
         settingsManager = settingsManager,
         isDraggingOrSeeking = isDraggingOrSeeking,
-        onProgressUpdate = onMpvProgressUpdate
+        onProgressUpdate = onMpvProgressUpdate,
+        onMpvTracksChanged = onMpvTracksChanged
     )
     if (activeEngine == "mpv") {
         val mpvHwdec by settingsManager.mpvHwdecMode.collectAsState()
         PlayerMpvNativeView(
             hwdecMode = MpvHwdecMode.fromKey(mpvHwdec),
             resizeMode = resizeMode,
+            subtitleTextSize = subtitleTextSize,
+            subtitleIsBold = subtitleIsBold,
+            subtitleTextColor = subtitleTextColor,
+            subtitleTextOpacity = subtitleTextOpacity,
+            subtitleIsOutline = subtitleIsOutline,
+            subtitleOutlineColor = subtitleOutlineColor,
+            subtitleBottomMargin = subtitleBottomMargin,
+            isLandscape = isLandscape,
             onMpvViewReady = { v ->
                 onMpvViewReady(v)
                 exoPlayerManager.activeMpvDelegate = v
-            }
+            },
+            onActiveSubtitleViewChange = onActiveSubtitleViewChange
         )
     } else {
         PlayerNativeView(
@@ -185,9 +281,8 @@ fun PlayerVideoSurfaceHost(
             subtitleOutlineColor = subtitleOutlineColor,
             subtitleBottomMargin = subtitleBottomMargin,
             isLandscape = isLandscape,
-            onActivePlayerViewChange = onActivePlayerViewChange
+            onActivePlayerViewChange = onActivePlayerViewChange,
+            onActiveSubtitleViewChange = onActiveSubtitleViewChange
         )
     }
 }
-
-

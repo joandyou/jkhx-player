@@ -1,6 +1,8 @@
 package com.jkhx.player.core.player
 
 import android.content.Context
+import android.net.TrafficStats
+import android.os.Process
 import android.util.AttributeSet
 import android.util.Log
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -45,6 +47,8 @@ class JkhxMpvSurfaceView @JvmOverloads constructor(
     private var hasQueuedInitialMedia = false
     private var lastMediaRequestKey: String? = null
     private var hwdecMode: MpvHwdecMode = MpvHwdecMode.AUTO_SAFE
+    @Volatile
+    private var pendingSeekMs: Long = -1L
 
     fun ensureInitialized() {
         if (initialized || destroyed) return
@@ -81,11 +85,14 @@ class JkhxMpvSurfaceView @JvmOverloads constructor(
             return
         }
 
+        val effectiveStartMs = if (startPositionMs > 0L) startPositionMs else pendingSeekMs.coerceAtLeast(0L)
+        pendingSeekMs = -1L
+
         applyHeaders(headers)
         applyProxy(proxyUrl)
         runCatching {
-            if (startPositionMs > 0L) {
-                val startSec = String.format(Locale.US, "+%.3f", startPositionMs / 1000.0)
+            if (effectiveStartMs > 0L) {
+                val startSec = String.format(Locale.US, "+%.3f", effectiveStartMs / 1000.0)
                 mpv.setOptionString("start", startSec)
             } else {
                 mpv.setOptionString("start", "none")
@@ -171,9 +178,43 @@ class JkhxMpvSurfaceView @JvmOverloads constructor(
     }
 
     fun seekToMs(positionMs: Long) {
-        if (!initialized || destroyed) return
-        val seconds = positionMs.coerceAtLeast(0L) / 1000.0
+        if (destroyed) return
+        val safeMs = positionMs.coerceAtLeast(0L)
+        if (!initialized || durationMs() <= 0L) {
+            pendingSeekMs = safeMs
+            return
+        }
+        pendingSeekMs = -1L
+        val seconds = safeMs / 1000.0
         runCatching { mpv.setPropertyDouble("time-pos", seconds) }
+    }
+
+    fun consumePendingSeekIfReady() {
+        val targetMs = pendingSeekMs
+        if (targetMs < 0L || !initialized || destroyed) return
+        if (durationMs() <= 0L) return
+        pendingSeekMs = -1L
+        val seconds = targetMs.coerceAtLeast(0L) / 1000.0
+        runCatching { mpv.setPropertyDouble("time-pos", seconds) }
+    }
+
+    fun getVolumeNormalized(): Float {
+        if (!initialized || destroyed) return 1.0f
+        return runCatching {
+            val vol = mpv.getPropertyDouble("volume") ?: 100.0
+            (vol / 100.0).toFloat().coerceIn(0f, 1f)
+        }.getOrDefault(1.0f)
+    }
+
+    fun setVolumeNormalized(volume: Float) {
+        if (!initialized || destroyed) return
+        val mpvVol = (volume.coerceIn(0f, 1f) * 100.0)
+        runCatching { mpv.setPropertyDouble("volume", mpvVol) }
+    }
+
+    fun setSubtitleVisibility(visible: Boolean) {
+        if (!initialized || destroyed) return
+        runCatching { mpv.setPropertyBoolean("sub-visibility", visible) }
     }
 
     fun currentPositionMs(): Long {
@@ -300,6 +341,51 @@ class JkhxMpvSurfaceView @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    @Volatile
+    private var lastSampleRxBytes: Long = -1L
+
+    @Volatile
+    private var lastSampleRxTimeMs: Long = 0L
+
+    @Volatile
+    private var cachedOsSpeedBytesPerSec: Long = 0L
+
+    fun getCacheSpeedBytesPerSec(): Long {
+        val now = System.currentTimeMillis()
+        val curRx = TrafficStats.getUidRxBytes(Process.myUid()).takeIf { it >= 0L } ?: 0L
+        if (lastSampleRxBytes < 0L || lastSampleRxTimeMs <= 0L) {
+            lastSampleRxBytes = curRx
+            lastSampleRxTimeMs = now
+        } else {
+            val dtMs = now - lastSampleRxTimeMs
+            if (dtMs >= 350L) {
+                val delta = (curRx - lastSampleRxBytes).coerceAtLeast(0L)
+                cachedOsSpeedBytesPerSec = (delta * 1000L) / dtMs
+                lastSampleRxBytes = curRx
+                lastSampleRxTimeMs = now
+            }
+        }
+        val mpvSpeed = if (!initialized || destroyed) 0L else runCatching {
+            (mpv.getPropertyInt("cache-speed") ?: 0).toLong().coerceAtLeast(0L)
+        }.getOrDefault(0L)
+        return if (mpvSpeed > 0L) mpvSpeed else cachedOsSpeedBytesPerSec
+    }
+
+    fun getBufferedDurationMs(): Long {
+        if (!initialized || destroyed) return 0L
+        return runCatching {
+            val sec = mpv.getPropertyDouble("demuxer-cache-duration") ?: 0.0
+            (sec * 1000.0).toLong().coerceAtLeast(0L)
+        }.getOrDefault(0L)
+    }
+
+    fun getBufferedBytes(): Long {
+        if (!initialized || destroyed) return 0L
+        return runCatching {
+            (mpv.getPropertyInt("demuxer-cache-state/fw-bytes") ?: 0).toLong().coerceAtLeast(0L)
+        }.getOrDefault(0L)
     }
 
     fun safeDestroy() {

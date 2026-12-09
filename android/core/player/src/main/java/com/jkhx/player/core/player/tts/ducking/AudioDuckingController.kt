@@ -4,62 +4,69 @@ import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.*
 
 class AudioDuckingController(
-    private val playerProvider: () -> ExoPlayer?
+    private val hasTarget: () -> Boolean,
+    private val getVolume: () -> Float,
+    private val setVolume: (Float) -> Unit
 ) {
+    constructor(playerProvider: () -> ExoPlayer?) : this(
+        hasTarget = { playerProvider() != null },
+        getVolume = { playerProvider()?.volume ?: 1.0f },
+        setVolume = { vol -> playerProvider()?.volume = vol }
+    )
+
     private var duckJob: Job? = null
     private var isDucked: Boolean = false
     private var baseVolume: Float = 1.0f
 
     fun duck(targetVolume: Float = 0.35f, durationMs: Long = 140L, scope: CoroutineScope) {
-        val player = playerProvider() ?: return
-        if (isDucked) return
+        if (!hasTarget() || isDucked) return
         isDucked = true
 
         duckJob?.cancel()
         duckJob = scope.launch(Dispatchers.Main) {
-            val startVol = player.volume
+            val startVol = getVolume()
             val steps = 7
             val stepDelay = durationMs / steps
             val diff = targetVolume - startVol
             for (i in 1..steps) {
-                player.volume = (startVol + diff * (i.toFloat() / steps)).coerceIn(0f, 1f)
+                setVolume((startVol + diff * (i.toFloat() / steps)).coerceIn(0f, 1f))
                 delay(stepDelay)
             }
-            player.volume = targetVolume
+            setVolume(targetVolume)
         }
     }
 
     fun restore(durationMs: Long = 200L, scope: CoroutineScope) {
-        val player = playerProvider() ?: return
-        if (!isDucked) return
+        if (!hasTarget() || !isDucked) return
         isDucked = false
 
         duckJob?.cancel()
         duckJob = scope.launch(Dispatchers.Main) {
-            val startVol = player.volume
+            val startVol = getVolume()
             val targetVol = baseVolume
             val steps = 8
             val stepDelay = durationMs / steps
             val diff = targetVol - startVol
             for (i in 1..steps) {
-                player.volume = (startVol + diff * (i.toFloat() / steps)).coerceIn(0f, 1f)
+                setVolume((startVol + diff * (i.toFloat() / steps)).coerceIn(0f, 1f))
                 delay(stepDelay)
             }
-            player.volume = targetVol
+            setVolume(targetVol)
         }
     }
 
     fun setBaseVolume(vol: Float) {
         baseVolume = vol.coerceIn(0f, 1f)
-        if (!isDucked) {
-            playerProvider()?.volume = baseVolume
+        if (!isDucked && hasTarget()) {
+            setVolume(baseVolume)
         }
     }
 
     fun reset() {
         duckJob?.cancel()
         isDucked = false
-        playerProvider()?.volume = baseVolume
+        if (hasTarget()) {
+            setVolume(baseVolume)
+        }
     }
 }
-

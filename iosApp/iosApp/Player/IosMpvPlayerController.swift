@@ -278,6 +278,8 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
                 var pauseFlag: Int32 = 1
                 mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &pauseFlag)
                 mpv_set_property_string(handle, "vid", "no")
+                self.isPaused = true
+                self.notifyState()
             }
         }
     }
@@ -576,9 +578,10 @@ final class IosMpvPlayerSession: NSObject, IosPlayerSessionHandle {
     }
 
     private func pollBufferStatsIfNeeded(handle: OpaquePointer) {
-        guard isBuffering else { return }
+        guard isBuffering || !isPaused else { return }
         let now = Date().timeIntervalSince1970
-        guard (now - lastPollStatsTime) >= 0.45 else { return }
+        let minInterval = isBuffering ? 0.45 : 1.0
+        guard (now - lastPollStatsTime) >= minInterval else { return }
         lastPollStatsTime = now
 
         var mpvSpeed: Int64 = 0
