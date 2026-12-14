@@ -666,17 +666,7 @@ fun HomeScreen(
                         }
                     }
 
-                    // Item 1: "Bạn đang quan tâm gì?" Quick Category Buttons (Dynamic from Plugin)
-                    item(key = "quick_categories") {
-                        QuickCategoriesSection(
-                            sections = if (quickCategories.isNotEmpty()) quickCategories else sections,
-                            onCategoryClick = { section ->
-                                onCategoryClick(selectedProviderId ?: "", section)
-                            }
-                        )
-                    }
-
-                    // Item 2: Danh sách các phim đang xem (Continue Watching)
+                    // Item 1: Danh sách các phim đang xem (Continue Watching)
                     if (watchHistory.isNotEmpty()) {
                         item(key = "continue_watching") {
                             Column(modifier = Modifier.padding(vertical = AppTheme.dimens.space10)) {
@@ -970,38 +960,48 @@ fun HomeScreen(
                     )
                 }
 
-                // Category Menu Bar (Chữ trắng nổi bật trên nền trong suốt như app VAX)
+                // Category Menu Bar (Pill Chips nổi bật trên nền HeroBanner)
                 if (menuItems.isNotEmpty()) {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         itemsIndexed(menuItems) { index, menuItem ->
                             val isSelected = selectedMenuIndex == index
+                            val chipBg = if (isSelected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.50f)
+                            val chipTextColor = if (isSelected) Color.White else Color.White.copy(alpha = 0.92f)
+                            val chipBorder = if (isSelected) Modifier else Modifier.border(
+                                width = 0.75.dp,
+                                color = Color.White.copy(alpha = 0.22f),
+                                shape = CircleShape
+                            )
                             if (menuItem.hasDropdown) {
                                 Box {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .tvFocusableItem(cornerRadius = 6.dp, focusedScale = 1.05f)
+                                            .clip(CircleShape)
+                                            .background(chipBg)
+                                            .then(chipBorder)
+                                            .tvFocusableItem(cornerRadius = 20.dp, focusedScale = 1.05f)
                                             .clickable {
                                                 expandedMenuIndex = if (expandedMenuIndex == index) null else index
                                             }
-                                            .padding(horizontal = 3.dp, vertical = 2.dp)
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
                                         Text(
                                             text = menuItem.title,
-                                            fontSize = 14.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = chipTextColor,
+                                            maxLines = 1
                                         )
                                         Spacer(modifier = Modifier.width(2.dp))
                                         Icon(
                                             Icons.Default.ArrowDropDown,
                                             contentDescription = null,
-                                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = chipTextColor,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -1041,8 +1041,10 @@ fun HomeScreen(
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .tvFocusableItem(cornerRadius = 6.dp, focusedScale = 1.05f)
+                                        .clip(CircleShape)
+                                        .background(chipBg)
+                                        .then(chipBorder)
+                                        .tvFocusableItem(cornerRadius = 20.dp, focusedScale = 1.05f)
                                         .clickable {
                                             selectedMenuIndex = index
                                             if (menuItem.slug == "home" || menuItem.slug.isNullOrBlank()) {
@@ -1056,7 +1058,9 @@ fun HomeScreen(
                                                 }
                                                 if (matchingSectionIndex >= 0) {
                                                     coroutineScope.launch {
-                                                        val target = (matchingSectionIndex + 2).coerceAtMost(sections.size + 1)
+                                                        val headerOffset = 1 + (if (watchHistory.isNotEmpty()) 1 else 0)
+                                                        val maxIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                                                        val target = (matchingSectionIndex + headerOffset).coerceAtMost(maxIndex)
                                                         listState.animateScrollToItem(target)
                                                     }
                                                 } else {
@@ -1071,13 +1075,14 @@ fun HomeScreen(
                                                 }
                                             }
                                         }
-                                        .padding(horizontal = 3.dp, vertical = 2.dp)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Text(
                                         text = menuItem.title,
-                                        fontSize = 14.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = chipTextColor,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -1155,9 +1160,14 @@ fun HeroBannerSection(
     var isUserInteracting by remember { mutableStateOf(false) }
     var isHeroFocused by remember { mutableStateOf(false) }
 
-    // Chiều cao thích ứng cho bố cục Adaptive Cinema Showcase
+    // Chiều cao thích ứng cho bố cục Adaptive Cinema Showcase (Mobile dọc theo chuẩn tỉ lệ poster 2:3 của Nuvio)
     val configuration = LocalConfiguration.current
-    val bannerHeight = if (isTablet) 420.dp else (configuration.screenHeightDp.dp * 0.54f).coerceIn(405.dp, 460.dp)
+    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val bannerHeight = when {
+        isTablet -> 420.dp
+        isLandscape -> (configuration.screenHeightDp.dp * 0.54f).coerceIn(405.dp, 460.dp)
+        else -> (configuration.screenWidthDp.dp * 1.5f).coerceIn(500.dp, 640.dp)
+    }
 
     // Tự động cuộn dải Mini-Poster Thumbnail theo trang hiện tại
     LaunchedEffect(pagerState.currentPage) {
@@ -1282,40 +1292,94 @@ fun HeroBannerSection(
                 )
         )
 
-        // --- 3. Bố cục Adaptive Cinema Showcase (Trái: Thông tin phim | Phải: Card Poster lớn | Đáy: Dải Mini-Poster full width) ---
+        // --- 3. Bố cục Adaptive Cinema Showcase ---
+        // Mobile dọc (!isTablet && !isLandscape): Poster Card 2:3 ở trên căn giữa + Tiêu đề/Chips full-width ở dưới + Mini-Poster Strip đáy.
+        // Tablet / Landscape: 2 cột (Trái: Thông tin phim | Phải: Card Poster lớn) + Mini-Poster Strip đáy.
+        val posterContext = LocalContext.current
+        val posterUrl = currentMovie.posterUrl ?: currentMovie.thumbUrl
+        val originName = currentMovie.originName?.trim()
+        val showOriginName = !originName.isNullOrBlank() && !originName.equals(currentMovie.name.trim(), ignoreCase = true)
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(
-                    top = if (isTablet) 88.dp else 90.dp,
-                    bottom = 8.dp
+                    top = if (isTablet) 88.dp else 94.dp,
+                    bottom = if (!isTablet && !isLandscape) 12.dp else 8.dp
                 ),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Khối chính ở giữa: 2 cột (Trái: Thông tin phim, Phải: Card poster lớn) căn giữa theo chiều dọc
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = if (isTablet) 24.dp else 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // CỘT TRÁI: Tiêu đề phim (nằm trên nhất, nếu dài thì xuống dòng) -> Tên gốc -> Hàng Chips bên dưới
-                Column(
+            if (!isTablet && !isLandscape) {
+                // MOBILE DỌC: Poster căn giữa phía trên, Tiêu đề + Chips chiếm 100% chiều ngang bên dưới
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = if (isTablet) 24.dp else 14.dp),
-                    verticalArrangement = Arrangement.Center
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    // 1. Tiêu đề phim nằm trên nhất (nếu dài thì xuống dòng)
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
+                        modifier = Modifier
+                            .fillMaxHeight(0.92f)
+                            .aspectRatio(2f / 3f)
+                            .border(
+                                width = 1.5.dp,
+                                color = Color.White.copy(alpha = 0.3f),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .onFocusChanged { state ->
+                                if (state.isFocused) isHeroFocused = true
+                            }
+                            .tvFocusableItem(cornerRadius = 14.dp, focusedScale = 1.05f)
+                            .clickable { onMovieClick(currentMovie) }
+                    ) {
+                        AsyncImage(
+                            model = remember(posterUrl) {
+                                ImageRequest.Builder(posterContext)
+                                    .data(posterUrl)
+                                    .size(600, 900)
+                                    .crossfade(true)
+                                    .allowHardware(true)
+                                    .memoryCacheKey(posterUrl)
+                                    .build()
+                            },
+                            contentDescription = currentMovie.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val titleLength = currentMovie.name.length
+                    val titleFontSize = when {
+                        titleLength > 42 -> 17.sp
+                        titleLength > 24 -> 19.sp
+                        else -> 22.sp
+                    }
+                    val titleLineHeight = when {
+                        titleLength > 42 -> 22.sp
+                        titleLength > 24 -> 24.sp
+                        else -> 27.sp
+                    }
+
                     Text(
                         text = currentMovie.name,
                         fontWeight = FontWeight.Black,
-                        fontSize = if (isTablet) 26.sp else 20.sp,
-                        lineHeight = if (isTablet) 32.sp else 25.sp,
+                        fontSize = titleFontSize,
+                        lineHeight = titleLineHeight,
                         color = Color.White,
-                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         style = TextStyle(
                             shadow = Shadow(
@@ -1327,158 +1391,116 @@ fun HeroBannerSection(
                         modifier = Modifier.clickable { onMovieClick(currentMovie) }
                     )
 
-                    // 2. Tên gốc (nếu có và khác tên hiển thị)
-                    val originName = currentMovie.originName?.trim()
-                    if (!originName.isNullOrBlank() && !originName.equals(currentMovie.name.trim(), ignoreCase = true)) {
+                    if (showOriginName) {
                         Text(
-                            text = originName,
-                            fontSize = if (isTablet) 14.sp else 12.5.sp,
-                            color = Color.White.copy(alpha = 0.75f),
-                            maxLines = 1,
+                            text = originName!!,
+                            fontSize = 13.sp,
+                            color = Color.White.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 3.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    // 3. Hàng Chips bên dưới Tiêu đề & Tên gốc
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        // 1. Điểm đánh giá [★ 8.5 TMDB] hoặc [★ 9.0 IMDb] (nếu có)
-                        val movieRating = currentMovie.rating
-                        if (movieRating != null && movieRating > 0.0) {
-                            val isImdbSource = currentMovie.slug.contains(Regex("""tt\d+""")) && currentMovie.tmdbId.isNullOrBlank()
-                            val ratingSourceLabel = if (isImdbSource) "IMDb" else "TMDB"
-                            Surface(
-                                color = Color(0x55000000),
-                                shape = ShapeTokens.Chip,
-                                border = BorderStroke(0.5.dp, Color(0xFFFFD700).copy(alpha = 0.5f))
-                            ) {
-                                Text(
-                                    text = "★ ${String.format(java.util.Locale.US, "%.1f", movieRating)} $ratingSourceLabel",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFFFFD700),
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        // 2. Năm phát hành (VD: 2008)
-                        val movieYear = currentMovie.year
-                        if (movieYear != null && movieYear > 0) {
-                            Surface(
-                                color = Color(0x55000000),
-                                shape = ShapeTokens.Chip,
-                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
-                            ) {
-                                Text(
-                                    text = "$movieYear",
-                                    fontSize = 11.sp,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        // 3. Phân loại [Phim Lẻ / Phim Bộ]
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                            shape = ShapeTokens.Chip,
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                        ) {
-                            Text(
-                                text = if (currentMovie.type == "series") stringResource(R.string.home_tag_series) else stringResource(R.string.home_tag_movie),
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-
-                        // 4. Chất lượng [HD / FHD]
-                        Surface(
-                            color = Color(0x55000000),
-                            shape = ShapeTokens.Chip,
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
-                        ) {
-                            Text(
-                                text = currentMovie.quality ?: stringResource(R.string.home_tag_hd),
-                                fontSize = 11.sp,
-                                color = Color.White,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-
-                        // 5. Thể loại (nếu có)
-                        if (!currentMovie.category.isNullOrBlank()) {
-                            Surface(
-                                color = Color(0x55000000),
-                                shape = ShapeTokens.Chip,
-                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
-                            ) {
-                                Text(
-                                    text = currentMovie.category!!,
-                                    fontSize = 11.sp,
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
+                    HeroMetadataChips(
+                        movie = currentMovie,
+                        centered = true
+                    )
                 }
 
-                // CỘT PHẢI: CARD POSTER LỚN TỶ LỆ 2:3 CĂN GIỮA CHIỀU DỌC
-                val posterContext = LocalContext.current
-                val posterUrl = currentMovie.posterUrl ?: currentMovie.thumbUrl
-                Card(
-                    shape = RoundedCornerShape(if (isTablet) 16.dp else 14.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 14.dp),
+                Spacer(modifier = Modifier.height(2.dp))
+            } else {
+                // TABLET / LANDSCAPE: 2 cột (Trái: Thông tin phim, Phải: Card poster lớn)
+                Row(
                     modifier = Modifier
-                        .fillMaxHeight(0.95f)
-                        .aspectRatio(2f / 3f)
-                        .border(
-                            width = 1.5.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.55f),
-                                    Color.White.copy(alpha = 0.15f)
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = if (isTablet) 24.dp else 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (isTablet) 24.dp else 14.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = currentMovie.name,
+                            fontWeight = FontWeight.Black,
+                            fontSize = if (isTablet) 26.sp else 20.sp,
+                            lineHeight = if (isTablet) 32.sp else 25.sp,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                shadow = Shadow(
+                                    color = Color.Black.copy(alpha = 0.85f),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 8f
                                 )
                             ),
-                            shape = RoundedCornerShape(if (isTablet) 16.dp else 14.dp)
+                            modifier = Modifier.clickable { onMovieClick(currentMovie) }
                         )
-                        .onFocusChanged { state ->
-                            if (state.isFocused) isHeroFocused = true
+
+                        if (showOriginName) {
+                            Text(
+                                text = originName!!,
+                                fontSize = if (isTablet) 14.sp else 12.5.sp,
+                                color = Color.White.copy(alpha = 0.75f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 3.dp)
+                            )
                         }
-                        .tvFocusableItem(cornerRadius = 16.dp, focusedScale = 1.05f)
-                        .clickable { onMovieClick(currentMovie) }
-                ) {
-                    AsyncImage(
-                        model = remember(posterUrl) {
-                            ImageRequest.Builder(posterContext)
-                                .data(posterUrl)
-                                .size(600, 900)
-                                .crossfade(true)
-                                .allowHardware(true)
-                                .memoryCacheKey(posterUrl)
-                                .build()
-                        },
-                        contentDescription = currentMovie.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        HeroMetadataChips(
+                            movie = currentMovie,
+                            centered = false
+                        )
+                    }
+
+                    Card(
+                        shape = RoundedCornerShape(if (isTablet) 16.dp else 14.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 14.dp),
+                        modifier = Modifier
+                            .fillMaxHeight(0.95f)
+                            .aspectRatio(2f / 3f)
+                            .border(
+                                width = 1.5.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.55f),
+                                        Color.White.copy(alpha = 0.15f)
+                                    )
+                                ),
+                                shape = RoundedCornerShape(if (isTablet) 16.dp else 14.dp)
+                            )
+                            .onFocusChanged { state ->
+                                if (state.isFocused) isHeroFocused = true
+                            }
+                            .tvFocusableItem(cornerRadius = 16.dp, focusedScale = 1.05f)
+                            .clickable { onMovieClick(currentMovie) }
+                    ) {
+                        AsyncImage(
+                            model = remember(posterUrl) {
+                                ImageRequest.Builder(posterContext)
+                                    .data(posterUrl)
+                                    .size(600, 900)
+                                    .crossfade(true)
+                                    .allowHardware(true)
+                                    .memoryCacheKey(posterUrl)
+                                    .build()
+                            },
+                            contentDescription = currentMovie.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
 
@@ -1583,70 +1605,109 @@ private fun HeroThumbnailStrip(
 }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun QuickCategoriesSection(
-    sections: List<HomeSection>,
-    onCategoryClick: (HomeSection) -> Unit
+private fun HeroMetadataChips(
+    movie: MovieItem,
+    centered: Boolean
 ) {
-    if (sections.isEmpty()) return
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp)
+    val typeLabel = if (movie.type == "series") {
+        stringResource(R.string.home_tag_series)
+    } else {
+        stringResource(R.string.home_tag_movie)
+    }
+    FlowRow(
+        horizontalArrangement = if (centered) {
+            Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+        } else {
+            Arrangement.spacedBy(6.dp)
+        },
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = stringResource(R.string.home_quick_categories_title),
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-        )
+        val movieRating = movie.rating
+        if (movieRating != null && movieRating > 0.0) {
+            val isImdbSource = movie.slug.contains(Regex("""tt\d+""")) && movie.tmdbId.isNullOrBlank()
+            val ratingSourceLabel = if (isImdbSource) "IMDb" else "TMDB"
+            Surface(
+                color = Color(0x55000000),
+                shape = ShapeTokens.Chip,
+                border = BorderStroke(0.5.dp, Color(0xFFFFD700).copy(alpha = 0.5f))
+            ) {
+                Text(
+                    text = "★ ${String.format(java.util.Locale.US, "%.1f", movieRating)} $ratingSourceLabel",
+                    fontSize = 11.sp,
+                    color = Color(0xFFFFD700),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
 
-        val categoryGradients = listOf(
-            listOf(Color(0xFFE91E63), Color(0xFFC2185B)),
-            listOf(Color(0xFF5C6BC0), Color(0xFF3949AB)),
-            listOf(Color(0xFF009688), Color(0xFF00796B)),
-            listOf(Color(0xFFFF7043), Color(0xFFE64A19)),
-            listOf(Color(0xFF8E24AA), Color(0xFF6A1B9A)),
-            listOf(Color(0xFF0288D1), Color(0xFF01579B)),
-            listOf(Color(0xFF43A047), Color(0xFF2E7D32)),
-            listOf(Color(0xFFFB8C00), Color(0xFFEF6C00))
-        )
+        val movieYear = movie.year
+        if (movieYear != null && movieYear > 0) {
+            Surface(
+                color = Color(0x55000000),
+                shape = ShapeTokens.Chip,
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
+            ) {
+                Text(
+                    text = "$movieYear",
+                    fontSize = 11.sp,
+                    color = Color.White,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth()
+        Surface(
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+            shape = ShapeTokens.Chip,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
         ) {
-            itemsIndexed(sections) { index, section ->
-                val gradientColors = categoryGradients[index % categoryGradients.size]
-                Surface(
-                    onClick = { onCategoryClick(section) },
-                    shape = ShapeTokens.Card,
-                    color = gradientColors[0],
-                    modifier = Modifier
-                        .height(48.dp)
-                        .tvFocusableItem(cornerRadius = 12.dp, focusedScale = 1.05f)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .background(
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(gradientColors)
-                            )
-                            .padding(horizontal = 18.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = section.title,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
+            Text(
+                text = typeLabel,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+
+        Surface(
+            color = Color(0x55000000),
+            shape = ShapeTokens.Chip,
+            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
+        ) {
+            Text(
+                text = movie.quality ?: stringResource(R.string.home_tag_hd),
+                fontSize = 11.sp,
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+
+        val category = movie.category?.trim()
+        if (!category.isNullOrBlank() && !category.equals(typeLabel, ignoreCase = true)) {
+            Surface(
+                color = Color(0x55000000),
+                shape = ShapeTokens.Chip,
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
+            ) {
+                Text(
+                    text = category,
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
             }
         }
     }

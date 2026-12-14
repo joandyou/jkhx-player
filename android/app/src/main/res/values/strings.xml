@@ -395,6 +395,10 @@
     <string name="settings_proxy_host_placeholder">Ví dụ: 192.168.1.100 hoặc warp.local</string>
     <string name="settings_proxy_port_label">Cổng (Port)</string>
     <string name="settings_proxy_port_placeholder">Ví dụ: 1080</string>
+    <string name="settings_proxy_username_label">Tên đăng nhập (Tùy chọn)</string>
+    <string name="settings_proxy_username_placeholder">Để trống nếu không cần</string>
+    <string name="settings_proxy_password_label">Mật khẩu (Tùy chọn)</string>
+    <string name="settings_proxy_password_placeholder">Mật khẩu proxy</string>
     <string name="settings_proxy_save_btn">Lưu cấu hình Proxy</string>
     <string name="settings_proxy_saved_toast">Đã lưu cấu hình Proxy thành công!</string>
     <string name="settings_proxy_test_btn">Kiểm tra kết nối</string>

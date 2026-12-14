@@ -33,6 +33,7 @@ class JkhxApplication : Application(), ImageLoaderFactory {
                 }
                 override fun connectFailed(uri: java.net.URI?, sa: java.net.SocketAddress?, ioe: java.io.IOException?) {}
             })
+            .proxyAuthenticator(com.jkhx.player.core.network.HttpBridgeClient.buildGlobalProxyAuthenticator())
             .addInterceptor { chain ->
                 val originalRequest = chain.request()
                 val originalUrlStr = originalRequest.url.toString()
@@ -172,6 +173,7 @@ class JkhxApplication : Application(), ImageLoaderFactory {
                 }
                 override fun connectFailed(uri: java.net.URI?, sa: java.net.SocketAddress?, ioe: java.io.IOException?) {}
             })
+            .proxyAuthenticator(com.jkhx.player.core.network.HttpBridgeClient.buildGlobalProxyAuthenticator())
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .build().also { c ->
@@ -199,6 +201,8 @@ class JkhxApplication : Application(), ImageLoaderFactory {
 
         settingsManager = com.jkhx.player.settings.SettingsManager.getInstance(this)
         com.jkhx.player.core.network.HttpBridgeClient.globalProxyProvider = { settingsManager.getProxy() }
+        com.jkhx.player.core.network.HttpBridgeClient.globalProxyCredentialsProvider = { settingsManager.getProxyCredentials() }
+        com.jkhx.player.core.network.HttpBridgeClient.installGlobalSocksAuthenticator()
         com.jkhx.player.settings.LocaleHelper.updateConfiguration(this, settingsManager.language.value.code)
         database = AppDatabase.getInstance(this)
         val pluginsDir = File(filesDir, "plugins")

@@ -536,15 +536,22 @@ class SettingsManager(context: Context) {
     )
     val customProxyHost: StateFlow<String> = _customProxyHost.asStateFlow()
 
+    fun sanitizeProxyHost(raw: String): String {
+        return raw.trim()
+            .replace(Regex("^(https?|socks5|socks)://", RegexOption.IGNORE_CASE), "")
+            .trimEnd('/')
+            .trim()
+    }
+
     fun setCustomProxyHost(host: String) {
-        val clean = host.trim()
+        val clean = sanitizeProxyHost(host)
         prefs.edit().putString(KEY_CUSTOM_PROXY_HOST, clean).apply()
         _customProxyHost.value = clean
         com.jkhx.player.core.network.HttpBridgeClient.notifyProxyChanged()
     }
 
     private val _customProxyPort = MutableStateFlow(
-        prefs.getInt(KEY_CUSTOM_PROXY_PORT, 1080)
+        prefs.getInt(KEY_CUSTOM_PROXY_PORT, 0)
     )
     val customProxyPort: StateFlow<Int> = _customProxyPort.asStateFlow()
 
@@ -554,9 +561,32 @@ class SettingsManager(context: Context) {
         com.jkhx.player.core.network.HttpBridgeClient.notifyProxyChanged()
     }
 
+    private val _customProxyUsername = MutableStateFlow(
+        prefs.getString(KEY_CUSTOM_PROXY_USERNAME, "") ?: ""
+    )
+    val customProxyUsername: StateFlow<String> = _customProxyUsername.asStateFlow()
+
+    fun setCustomProxyUsername(username: String) {
+        val clean = username.trim()
+        prefs.edit().putString(KEY_CUSTOM_PROXY_USERNAME, clean).apply()
+        _customProxyUsername.value = clean
+        com.jkhx.player.core.network.HttpBridgeClient.notifyProxyChanged()
+    }
+
+    private val _customProxyPassword = MutableStateFlow(
+        prefs.getString(KEY_CUSTOM_PROXY_PASSWORD, "") ?: ""
+    )
+    val customProxyPassword: StateFlow<String> = _customProxyPassword.asStateFlow()
+
+    fun setCustomProxyPassword(password: String) {
+        prefs.edit().putString(KEY_CUSTOM_PROXY_PASSWORD, password).apply()
+        _customProxyPassword.value = password
+        com.jkhx.player.core.network.HttpBridgeClient.notifyProxyChanged()
+    }
+
     fun getProxy(): Proxy? {
         if (!_isCustomProxyEnabled.value) return null
-        val host = _customProxyHost.value.trim()
+        val host = sanitizeProxyHost(_customProxyHost.value)
         val port = _customProxyPort.value
         if (host.isBlank() || port <= 0 || port > 65535) return null
         return try {
@@ -567,20 +597,47 @@ class SettingsManager(context: Context) {
         }
     }
 
-    suspend fun testProxyConnection(host: String, port: Int, type: ProxyType): Pair<Boolean, String> = withContext(Dispatchers.IO) {
-        val cleanHost = host.trim()
+    fun getProxyCredentials(): Pair<String, String>? {
+        if (!_isCustomProxyEnabled.value) return null
+        val user = _customProxyUsername.value.trim()
+        if (user.isBlank()) return null
+        return user to _customProxyPassword.value
+    }
+
+    suspend fun testProxyConnection(
+        host: String,
+        port: Int,
+        type: ProxyType,
+        username: String = "",
+        password: String = ""
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val cleanHost = sanitizeProxyHost(host)
         if (cleanHost.isBlank()) return@withContext false to "Host/IP không được để trống"
         if (port <= 0 || port > 65535) return@withContext false to "Port không hợp lệ (1-65535)"
 
+        val cleanUser = username.trim()
         val proxyType = if (type == ProxyType.HTTP) Proxy.Type.HTTP else Proxy.Type.SOCKS
         val proxy = Proxy(proxyType, InetSocketAddress.createUnresolved(cleanHost, port))
 
-        val testClient = OkHttpClient.Builder()
+        val testClientBuilder = OkHttpClient.Builder()
             .proxy(proxy)
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
-            .build()
 
+        if (cleanUser.isNotBlank()) {
+            testClientBuilder.proxyAuthenticator { _, response ->
+                if (response.request.header("Proxy-Authorization") != null) return@proxyAuthenticator null
+                response.request.newBuilder()
+                    .header("Proxy-Authorization", okhttp3.Credentials.basic(cleanUser, password))
+                    .build()
+            }
+            if (type == ProxyType.SOCKS) {
+                com.jkhx.player.core.network.HttpBridgeClient.installGlobalSocksAuthenticator()
+                com.jkhx.player.core.network.HttpBridgeClient.testProxyCredentialsOverride = cleanUser to password
+            }
+        }
+
+        val testClient = testClientBuilder.build()
         val start = System.currentTimeMillis()
         try {
             val req = Request.Builder()
@@ -602,6 +659,8 @@ class SettingsManager(context: Context) {
         } catch (e: Exception) {
             val duration = System.currentTimeMillis() - start
             false to "Lỗi kết nối proxy (${duration}ms): ${e.message ?: "Timeout/Error"}"
+        } finally {
+            com.jkhx.player.core.network.HttpBridgeClient.testProxyCredentialsOverride = null
         }
     }
 
@@ -785,6 +844,8 @@ class SettingsManager(context: Context) {
         private const val KEY_CUSTOM_PROXY_TYPE = "pref_custom_proxy_type"
         private const val KEY_CUSTOM_PROXY_HOST = "pref_custom_proxy_host"
         private const val KEY_CUSTOM_PROXY_PORT = "pref_custom_proxy_port"
+        private const val KEY_CUSTOM_PROXY_USERNAME = "pref_custom_proxy_username"
+        private const val KEY_CUSTOM_PROXY_PASSWORD = "pref_custom_proxy_password"
         private const val KEY_GOOGLE_ACCOUNT_EMAIL = "pref_google_account_email"
         private const val KEY_GOOGLE_ACCOUNT_NAME = "pref_google_account_name"
         private const val KEY_GOOGLE_ACCOUNT_PHOTO = "pref_google_account_photo"

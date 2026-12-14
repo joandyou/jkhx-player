@@ -46,13 +46,16 @@ fun PlayerMpvNativeView(
     isLandscape: Boolean,
     onMpvViewReady: (JkhxMpvSurfaceView?) -> Unit,
     onActiveSubtitleViewChange: (SubtitleView?) -> Unit,
+    onDisposeSubtitleView: (SubtitleView) -> Unit = {},
     modifier: Modifier = Modifier.fillMaxSize()
 ) {
     var createdView by remember { mutableStateOf<JkhxMpvSurfaceView?>(null) }
+    var createdSubtitleView by remember { mutableStateOf<SubtitleView?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
-            onActiveSubtitleViewChange(null)
+            createdSubtitleView?.let { onDisposeSubtitleView(it) }
+            createdSubtitleView = null
             createdView?.safeDestroy()
             createdView = null
             onMpvViewReady(null)
@@ -83,6 +86,7 @@ fun PlayerMpvNativeView(
         AndroidView(
             factory = { ctx ->
                 SubtitleView(ctx).apply {
+                    createdSubtitleView = this
                     onActiveSubtitleViewChange(this)
                     applySubtitleAppearance(
                         this,
@@ -99,9 +103,11 @@ fun PlayerMpvNativeView(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
+                    bringToFront()
                 }
             },
             update = { sv ->
+                sv.bringToFront()
                 applySubtitleAppearance(
                     sv,
                     subtitleTextSize,
@@ -121,15 +127,18 @@ fun PlayerMpvNativeView(
 
 fun buildProxyUrlForMpv(settingsManager: SettingsManager): String? {
     if (!settingsManager.isCustomProxyEnabled.value) return null
-    val host = settingsManager.customProxyHost.value.trim()
+    val host = settingsManager.sanitizeProxyHost(settingsManager.customProxyHost.value)
     val port = settingsManager.customProxyPort.value
     if (host.isBlank() || port <= 0) return null
-    val type = settingsManager.customProxyType.value.name.lowercase()
-    return if (type.contains("socks")) {
-        "socks5://$host:$port"
-    } else {
-        "http://$host:$port"
-    }
+    val scheme = if (settingsManager.customProxyType.value.name.lowercase().contains("socks")) "socks5" else "http"
+    val user = settingsManager.customProxyUsername.value.trim()
+    val pass = settingsManager.customProxyPassword.value
+    val auth = if (user.isNotBlank()) {
+        val encUser = java.net.URLEncoder.encode(user, "UTF-8").replace("+", "%20")
+        val encPass = java.net.URLEncoder.encode(pass, "UTF-8").replace("+", "%20")
+        "$encUser:$encPass@"
+    } else ""
+    return "$scheme://$auth$host:$port"
 }
 
 @Composable
@@ -258,6 +267,7 @@ fun PlayerVideoSurfaceHost(
     isLandscape: Boolean,
     onActivePlayerViewChange: (PlayerView) -> Unit,
     onActiveSubtitleViewChange: (SubtitleView?) -> Unit,
+    onDisposeSubtitleView: (SubtitleView) -> Unit = {},
     isDraggingOrSeeking: () -> Boolean,
     reloadToken: Int = 0,
     onMpvLoadError: (String) -> Unit = {},
@@ -294,7 +304,8 @@ fun PlayerVideoSurfaceHost(
                 onMpvViewReady(v)
                 exoPlayerManager.activeMpvDelegate = v
             },
-            onActiveSubtitleViewChange = onActiveSubtitleViewChange
+            onActiveSubtitleViewChange = onActiveSubtitleViewChange,
+            onDisposeSubtitleView = onDisposeSubtitleView
         )
     } else {
         PlayerNativeView(

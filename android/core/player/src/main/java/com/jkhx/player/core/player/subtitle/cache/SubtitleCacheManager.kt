@@ -224,6 +224,11 @@ class SubtitleCacheManager(private val context: Context) {
         return "selected_sub_uni_${safeId}_${safeEp}"
     }
 
+    private fun makeMovieFallbackTrackKey(tmdbId: String?, movieSlug: String?): String {
+        val safeId = (tmdbId?.takeIf { it.isNotBlank() }?.let { "tmdb_$it" } ?: (movieSlug ?: "default_slug")).replace(Regex("[^a-zA-Z0-9_]"), "_")
+        return "selected_sub_movie_${safeId}"
+    }
+
     fun getSavedSubtitleTrack(providerId: String?, movieSlug: String?, episodeId: String?, tmdbId: String? = null): String? {
         val key = makeSelectedTrackKey(providerId, movieSlug, episodeId)
         val specific = selectedSubPrefs.getString(key, null)
@@ -234,7 +239,31 @@ class SubtitleCacheManager(private val context: Context) {
             if (!tmdbTrack.isNullOrBlank()) return tmdbTrack
         }
         val uniKey = makeUniversalTrackKey(null, movieSlug, episodeId)
-        return selectedSubPrefs.getString(uniKey, null)
+        val uniTrack = selectedSubPrefs.getString(uniKey, null)
+        if (!uniTrack.isNullOrBlank()) return uniTrack
+        if (!tmdbId.isNullOrBlank()) {
+            val tmdbMovieTrack = selectedSubPrefs.getString(makeMovieFallbackTrackKey(tmdbId, movieSlug), null)
+            if (!tmdbMovieTrack.isNullOrBlank()) return tmdbMovieTrack
+        }
+        return selectedSubPrefs.getString(makeMovieFallbackTrackKey(null, movieSlug), null)
+    }
+
+    fun getSavedSubtitleFile(providerId: String?, movieSlug: String?, episodeId: String?, tmdbId: String? = null): File? {
+        val candidateKeys = buildList {
+            add("${makeSelectedTrackKey(providerId, movieSlug, episodeId)}_file")
+            if (!tmdbId.isNullOrBlank()) add("${makeUniversalTrackKey(tmdbId, movieSlug, episodeId)}_file")
+            add("${makeUniversalTrackKey(null, movieSlug, episodeId)}_file")
+            if (!tmdbId.isNullOrBlank()) add("${makeMovieFallbackTrackKey(tmdbId, movieSlug)}_file")
+            add("${makeMovieFallbackTrackKey(null, movieSlug)}_file")
+        }
+        for (k in candidateKeys) {
+            val path = selectedSubPrefs.getString(k, null)
+            if (!path.isNullOrBlank()) {
+                val f = File(path)
+                if (f.exists() && f.length() > 0) return f
+            }
+        }
+        return null
     }
 
     fun saveSavedSubtitleTrack(
@@ -244,27 +273,49 @@ class SubtitleCacheManager(private val context: Context) {
         trackId: String,
         label: String? = null,
         language: String? = null,
-        tmdbId: String? = null
+        tmdbId: String? = null,
+        cachedFilePath: String? = null
     ) {
         val key = makeSelectedTrackKey(providerId, movieSlug, episodeId)
         val uniKey = makeUniversalTrackKey(null, movieSlug, episodeId)
+        val movieKey = makeMovieFallbackTrackKey(null, movieSlug)
         val editor = selectedSubPrefs.edit()
             .putString(key, trackId)
             .putString(uniKey, trackId)
+            .putString(movieKey, trackId)
         if (!label.isNullOrBlank()) {
             editor.putString("${uniKey}_label", label)
+            editor.putString("${movieKey}_label", label)
         }
         if (!language.isNullOrBlank()) {
             editor.putString("${uniKey}_lang", language)
+            editor.putString("${movieKey}_lang", language)
+        }
+        if (!cachedFilePath.isNullOrBlank()) {
+            editor.putString("${key}_file", cachedFilePath)
+            editor.putString("${uniKey}_file", cachedFilePath)
+            editor.putString("${movieKey}_file", cachedFilePath)
+        } else if (trackId == "off") {
+            editor.remove("${key}_file").remove("${uniKey}_file").remove("${movieKey}_file")
         }
         if (!tmdbId.isNullOrBlank()) {
             val tmdbUniKey = makeUniversalTrackKey(tmdbId, movieSlug, episodeId)
+            val tmdbMovieKey = makeMovieFallbackTrackKey(tmdbId, movieSlug)
             editor.putString(tmdbUniKey, trackId)
+            editor.putString(tmdbMovieKey, trackId)
             if (!label.isNullOrBlank()) {
                 editor.putString("${tmdbUniKey}_label", label)
+                editor.putString("${tmdbMovieKey}_label", label)
             }
             if (!language.isNullOrBlank()) {
                 editor.putString("${tmdbUniKey}_lang", language)
+                editor.putString("${tmdbMovieKey}_lang", language)
+            }
+            if (!cachedFilePath.isNullOrBlank()) {
+                editor.putString("${tmdbUniKey}_file", cachedFilePath)
+                editor.putString("${tmdbMovieKey}_file", cachedFilePath)
+            } else if (trackId == "off") {
+                editor.remove("${tmdbUniKey}_file").remove("${tmdbMovieKey}_file")
             }
         }
         editor.apply()
@@ -274,20 +325,24 @@ class SubtitleCacheManager(private val context: Context) {
         if (!tmdbId.isNullOrBlank()) {
             val tmdbUniKey = makeUniversalTrackKey(tmdbId, movieSlug, episodeId)
             val label = selectedSubPrefs.getString("${tmdbUniKey}_label", null)
+                ?: selectedSubPrefs.getString("${makeMovieFallbackTrackKey(tmdbId, movieSlug)}_label", null)
             if (!label.isNullOrBlank()) return label
         }
         val uniKey = makeUniversalTrackKey(null, movieSlug, episodeId)
         return selectedSubPrefs.getString("${uniKey}_label", null)
+            ?: selectedSubPrefs.getString("${makeMovieFallbackTrackKey(null, movieSlug)}_label", null)
     }
 
     fun getSavedSubtitleLanguage(movieSlug: String?, episodeId: String?, tmdbId: String? = null): String? {
         if (!tmdbId.isNullOrBlank()) {
             val tmdbUniKey = makeUniversalTrackKey(tmdbId, movieSlug, episodeId)
             val lang = selectedSubPrefs.getString("${tmdbUniKey}_lang", null)
+                ?: selectedSubPrefs.getString("${makeMovieFallbackTrackKey(tmdbId, movieSlug)}_lang", null)
             if (!lang.isNullOrBlank()) return lang
         }
         val uniKey = makeUniversalTrackKey(null, movieSlug, episodeId)
         return selectedSubPrefs.getString("${uniKey}_lang", null)
+            ?: selectedSubPrefs.getString("${makeMovieFallbackTrackKey(null, movieSlug)}_lang", null)
     }
 
     fun clearSavedSubtitleTrack(providerId: String?, movieSlug: String?, episodeId: String?, tmdbId: String? = null) {

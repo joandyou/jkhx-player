@@ -33,10 +33,43 @@ actual class HttpBridgeClient private constructor(
         @Volatile
         var globalProxyProvider: (() -> Proxy?)? = null
 
+        @Volatile
+        var globalProxyCredentialsProvider: (() -> Pair<String, String>?)? = null
+
+        @Volatile
+        var testProxyCredentialsOverride: Pair<String, String>? = null
+
         private val proxyChangeListeners = CopyOnWriteArrayList<() -> Unit>()
 
         fun registerProxyChangeListener(listener: () -> Unit) {
             proxyChangeListeners.add(listener)
+        }
+
+        fun resolveActiveProxyCredentials(): Pair<String, String>? {
+            return testProxyCredentialsOverride ?: globalProxyCredentialsProvider?.invoke()
+        }
+
+        fun buildGlobalProxyAuthenticator(): okhttp3.Authenticator = okhttp3.Authenticator { _, response ->
+            if (response.request.header("Proxy-Authorization") != null) return@Authenticator null
+            val (user, pass) = resolveActiveProxyCredentials() ?: return@Authenticator null
+            if (user.isBlank()) return@Authenticator null
+            val credential = okhttp3.Credentials.basic(user, pass)
+            response.request.newBuilder()
+                .header("Proxy-Authorization", credential)
+                .build()
+        }
+
+        fun installGlobalSocksAuthenticator() {
+            java.net.Authenticator.setDefault(object : java.net.Authenticator() {
+                override fun getPasswordAuthentication(): java.net.PasswordAuthentication? {
+                    val isProxyRequest = requestorType == RequestorType.PROXY ||
+                        requestingProtocol?.startsWith("SOCKS", ignoreCase = true) == true
+                    if (!isProxyRequest) return null
+                    val (user, pass) = resolveActiveProxyCredentials() ?: return null
+                    if (user.isBlank()) return null
+                    return java.net.PasswordAuthentication(user, pass.toCharArray())
+                }
+            })
         }
 
         actual fun notifyProxyChanged() {
@@ -65,6 +98,7 @@ actual class HttpBridgeClient private constructor(
 
                 override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {}
             })
+            .proxyAuthenticator(buildGlobalProxyAuthenticator())
             .build()
     }
 

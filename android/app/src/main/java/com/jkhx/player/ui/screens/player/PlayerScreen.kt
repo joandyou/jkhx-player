@@ -516,13 +516,8 @@ fun PlayerScreen(
                 subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, currentExoSubs)
 
                 subtitleManager.cacheManager.saveSavedSubtitleTrack(
-                    activeProviderId,
-                    activeMovieSlug,
-                    currentEpisode.id,
-                    customId,
-                    label = trackLabel,
-                    language = item.language,
-                    tmdbId = movieTmdbId
+                    activeProviderId, activeMovieSlug, currentEpisode.id, customId,
+                    label = trackLabel, language = item.language, tmdbId = movieTmdbId, cachedFilePath = srtFile.absolutePath
                 )
                 if (item.language.startsWith("vi", ignoreCase = true)) {
                     selectedLangGroup = "vi"
@@ -841,14 +836,12 @@ fun PlayerScreen(
                 activeOnlineSubId = null
                 subtitleCuesMap[customId] = translatedCues
                 subtitleCuesMap[label] = translatedCues
+                val geminiCachePath = subtitleManager.cacheManager.getCachedSubtitleFile(
+                    subtitleManager.cacheManager.makeKey(activeProviderId, activeMovieSlug, currentEpisode.id, "vi", "gemini_ai")
+                )?.absolutePath
                 subtitleManager.cacheManager.saveSavedSubtitleTrack(
-                    activeProviderId,
-                    activeMovieSlug,
-                    currentEpisode.id,
-                    customId,
-                    label = label,
-                    language = "vi",
-                    tmdbId = movieTmdbId
+                    activeProviderId, activeMovieSlug, currentEpisode.id, customId,
+                    label = label, language = "vi", tmdbId = movieTmdbId, cachedFilePath = geminiCachePath
                 )
                 if (!translatedEnglishSubIds.contains(item.id)) {
                     translatedEnglishSubIds.add(item.id)
@@ -1450,41 +1443,36 @@ fun PlayerScreen(
     }
 
     // Coroutine thời gian thực hiển thị phụ đề với độ trễ (Offset) tuỳ chỉnh
-    LaunchedEffect(currentSubCues, currentSubOffsetMs, selectedSubtitleTrackId, activeSubtitleView) {
+    LaunchedEffect(currentSubCues, currentSubOffsetMs, selectedSubtitleTrackId, activeSubtitleView, activePlayerView) {
+        val targetSubView = activeSubtitleView ?: activePlayerView?.subtitleView
         if (selectedSubtitleTrackId == "off" || selectedSubtitleTrackId == null || currentSubCues.isEmpty()) {
-            activeSubtitleView?.setCues(emptyList())
+            targetSubView?.setCues(emptyList())
             return@LaunchedEffect
         }
         try {
             while (true) {
+                val subView = activeSubtitleView ?: activePlayerView?.subtitleView
                 val pos = exoPlayerManager.getCurrentPositionMs()
                 val effectivePos = pos - currentSubOffsetMs
-                val matching = currentSubCues.filter { cue ->
-                    cue.startTimeMs <= effectivePos && effectivePos <= cue.endTimeMs
-                }
+                val matching = currentSubCues.filter { cue -> cue.startTimeMs <= effectivePos && effectivePos <= cue.endTimeMs }
                 if (matching.isEmpty()) {
-                    activeSubtitleView?.setCues(emptyList())
+                    subView?.setCues(emptyList())
                 } else {
-                    // Ghép nối các dòng phụ đề đồng thời thành các dòng riêng biệt (<br/>) trong 1 Cue duy nhất
-                    // để SubtitleView vẽ các dòng xếp tầng mượt mà, triệt tiêu 100% hiện tượng đè chồng chữ
-                    val combinedHtml = matching
-                        .map { it.text.trim() }
-                        .filter { it.isNotBlank() }
-                        .joinToString("<br/>")
+                    val combinedHtml = matching.map { it.text.trim() }.filter { it.isNotBlank() }.joinToString("<br/>")
                     if (combinedHtml.isNotBlank()) {
                         val cue = androidx.media3.common.text.Cue.Builder()
                             .setText(android.text.Html.fromHtml(combinedHtml, android.text.Html.FROM_HTML_MODE_LEGACY))
                             .build()
-                        activeSubtitleView?.setCues(listOf(cue))
+                        subView?.setCues(listOf(cue))
                     } else {
-                        activeSubtitleView?.setCues(emptyList())
+                        subView?.setCues(emptyList())
                     }
                 }
                 delay(40)
             }
         } finally {
             if (selectedSubtitleTrackId == "off" || selectedSubtitleTrackId == null || currentSubCues.isEmpty()) {
-                activeSubtitleView?.setCues(emptyList())
+                (activeSubtitleView ?: activePlayerView?.subtitleView)?.setCues(emptyList())
             }
         }
     }
@@ -1909,14 +1897,9 @@ fun PlayerScreen(
                         subRestored = true
                     } else if (savedTrackId != null) {
                         if (savedTrackId.startsWith("cached_gemini_") || savedTrackId.startsWith("custom_gemini_")) {
-                            val geminiKey = subtitleManager.cacheManager.makeKey(
-                                providerId = activeProviderId ?: "",
-                                movieSlug = activeMovieSlug ?: "",
-                                episodeId = currentEpisode.id,
-                                language = "vi",
-                                tag = "gemini_ai"
-                            )
-                            val cachedFile = subtitleManager.cacheManager.getCachedSubtitleFile(geminiKey)
+                            val geminiKey = subtitleManager.cacheManager.makeKey(activeProviderId ?: "", activeMovieSlug ?: "", currentEpisode.id, "vi", "gemini_ai")
+                            val cachedFile = subtitleManager.cacheManager.getSavedSubtitleFile(activeProviderId, activeMovieSlug, currentEpisode.id, movieTmdbId)
+                                ?: subtitleManager.cacheManager.getCachedSubtitleFile(geminiKey)
                             if (cachedFile != null && cachedFile.length() > 0) {
                                 try {
                                     val cues = com.jkhx.player.core.player.subtitle.parser.SrtParser.parse(cachedFile.readText(Charsets.UTF_8))
@@ -1953,28 +1936,22 @@ fun PlayerScreen(
                             val parts = savedTrackId.removePrefix("online_").split("_", limit = 2)
                             val source = parts.getOrNull(0) ?: ""
                             val itemId = parts.getOrNull(1) ?: ""
-                            val cachedFile = subtitleManager.cacheManager.findCachedOnlineFile(activeProviderId, activeMovieSlug, currentEpisode.id, source, itemId, movieTmdbId)
+                            val cachedFile = subtitleManager.cacheManager.getSavedSubtitleFile(activeProviderId, activeMovieSlug, currentEpisode.id, movieTmdbId)
+                                ?: subtitleManager.cacheManager.findCachedOnlineFile(activeProviderId, activeMovieSlug, currentEpisode.id, source, itemId, movieTmdbId)
                             if (cachedFile != null && cachedFile.length() > 0) {
                                 try {
                                     val cues = com.jkhx.player.core.player.subtitle.parser.SrtParser.parse(cachedFile.readText(Charsets.UTF_8))
                                     if (cues.isNotEmpty()) {
                                         currentSubCues = cues
                                         currentSubOffsetMs = subtitleManager.cacheManager.getSubtitleOffset(activeProviderId, activeMovieSlug, currentEpisode.id, savedTrackId, movieTmdbId)
-                                        isSubtitleDisabled = false
-                                        selectedSubtitleTrackId = savedTrackId
-                                        activeOnlineSubId = itemId
-                                        subtitleCuesMap[savedTrackId] = cues
-
-                                        val savedLang = subtitleManager.cacheManager.getSavedSubtitleLanguage(activeMovieSlug, currentEpisode.id, movieTmdbId)
-                                            ?: "vi"
+                                        isSubtitleDisabled = false; selectedSubtitleTrackId = savedTrackId; activeOnlineSubId = itemId; subtitleCuesMap[savedTrackId] = cues
+                                        val savedLang = subtitleManager.cacheManager.getSavedSubtitleLanguage(activeMovieSlug, currentEpisode.id, movieTmdbId) ?: "vi"
+                                        val savedLabel = subtitleManager.cacheManager.getSavedSubtitleLabel(activeMovieSlug, currentEpisode.id, movieTmdbId) ?: "$source ($savedLang)"
                                         customSubtitleTracks.removeAll { it.id.startsWith("online_") }
+                                        customSubtitleTracks.add(0, SubtitleTrackOption(id = savedTrackId, label = savedLabel, language = savedLang, isSelected = true, groupIndex = -1, trackIndex = -1))
                                         val streamSubs = if (activeEngine == "mpv") mapMpvSubtitleTracks(mpvView) else exoPlayerManager.getSubtitleTracks()
-                                        subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, streamSubs)
-                                        selectedLangGroup = savedLang
-
-                                        exoPlayerManager.setSubtitleTrack(null)
-                                        disableBuiltInSubRenderers(exoPlayerManager)
-                                        subRestored = true
+                                        subtitleTracks = mergeSubtitleTracks(customSubtitleTracks, streamSubs); selectedLangGroup = savedLang
+                                        exoPlayerManager.setSubtitleTrack(null); disableBuiltInSubRenderers(exoPlayerManager); subRestored = true
                                     }
                                 } catch (_: Exception) {}
                             }
@@ -2477,6 +2454,7 @@ fun PlayerScreen(
                 isLandscape = isLandscape,
                 onActivePlayerViewChange = { activePlayerView = it },
                 onActiveSubtitleViewChange = { activeSubtitleView = it },
+                onDisposeSubtitleView = { d -> if (activeSubtitleView === d) activeSubtitleView = null },
                 isDraggingOrSeeking = { isDraggingSlider || isSeeking },
                 reloadToken = reloadStreamTrigger,
                 onMpvLoadError = { _ ->

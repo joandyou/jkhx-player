@@ -128,6 +128,7 @@ class ExoPlayerManager(
                 }
                 override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: java.io.IOException?) {}
             })
+            .proxyAuthenticator(HttpBridgeClient.buildGlobalProxyAuthenticator())
 
         if (sslSocketFactory != null) {
             builder.sslSocketFactory(sslSocketFactory, trustAllCerts[0] as javax.net.ssl.X509TrustManager)

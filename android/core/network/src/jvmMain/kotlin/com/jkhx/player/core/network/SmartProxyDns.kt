@@ -42,6 +42,7 @@ object SmartProxyDns : Dns {
 
                 override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: java.io.IOException?) {}
             })
+            .proxyAuthenticator(HttpBridgeClient.buildGlobalProxyAuthenticator())
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
             .build()

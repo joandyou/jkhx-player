@@ -36,6 +36,7 @@ actual fun createPlatformHttpClient(
 
             override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {}
         })
+        .proxyAuthenticator(HttpBridgeClient.buildGlobalProxyAuthenticator())
 
     if (useSmartProxyDns) {
         okHttpBuilder.dns(SmartProxyDns)

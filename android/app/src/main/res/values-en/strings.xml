@@ -395,6 +395,10 @@
     <string name="settings_proxy_host_placeholder">e.g. 192.168.1.100 or warp.local</string>
     <string name="settings_proxy_port_label">Port</string>
     <string name="settings_proxy_port_placeholder">e.g. 1080</string>
+    <string name="settings_proxy_username_label">Username (Optional)</string>
+    <string name="settings_proxy_username_placeholder">Leave empty if none</string>
+    <string name="settings_proxy_password_label">Password (Optional)</string>
+    <string name="settings_proxy_password_placeholder">Proxy password</string>
     <string name="settings_proxy_save_btn">Save Proxy Settings</string>
     <string name="settings_proxy_saved_toast">Proxy settings saved successfully!</string>
     <string name="settings_proxy_test_btn">Test Connection</string>

@@ -126,13 +126,49 @@ class StremioPluginWrapper(
 
     override suspend fun getMenu(forceRefresh: Boolean): List<MenuItem>? {
         val cleanName = cleanCatalogTitle(manifest.name)
-        return listOf(
-            MenuItem(
-                title = cleanName,
-                slug = "home",
-                isDropdown = false
-            )
+        val homeItem = MenuItem(
+            title = cleanName,
+            slug = "home",
+            isDropdown = false
         )
+        if (manifest.catalogs.isEmpty()) {
+            return listOf(homeItem)
+        }
+
+        val browseableCatalogs = manifest.catalogs
+            .filter { cat -> cat.extra.none { it.isRequired } }
+            .ifEmpty { manifest.catalogs }
+            .distinctBy { "${it.type}::${it.id}" }
+            .take(12)
+
+        val cleanedTitles = browseableCatalogs.map { cat ->
+            val rawTitle = cleanCatalogTitle(cat.displayName).ifBlank { cat.id }
+            rawTitle
+        }
+        val titleCounts = cleanedTitles.groupingBy { it.lowercase() }.eachCount()
+
+        val catalogItems = browseableCatalogs.mapIndexed { index, cat ->
+            val baseTitle = cleanedTitles[index]
+            val isDuplicate = (titleCounts[baseTitle.lowercase()] ?: 0) > 1
+            val label = if (isDuplicate) {
+                val typeSuffix = when {
+                    cat.type.equals("movie", ignoreCase = true) -> "Movies"
+                    cat.type.equals("series", ignoreCase = true) -> "Series"
+                    else -> cat.type.replaceFirstChar { it.uppercase() }
+                }
+                "$baseTitle ($typeSuffix)"
+            } else {
+                baseTitle
+            }
+            MenuItem(
+                title = label,
+                isDropdown = false,
+                type = cat.type,
+                slug = cat.id
+            )
+        }
+
+        return listOf(homeItem) + catalogItems
     }
 
     override suspend fun getList(

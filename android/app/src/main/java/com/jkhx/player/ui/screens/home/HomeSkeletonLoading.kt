@@ -81,7 +81,12 @@ fun HeroBannerSkeleton(
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
-    val bannerHeight = if (isTablet) 420.dp else (configuration.screenHeightDp.dp * 0.54f).coerceIn(405.dp, 460.dp)
+    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val bannerHeight = when {
+        isTablet -> 420.dp
+        isLandscape -> (configuration.screenHeightDp.dp * 0.54f).coerceIn(405.dp, 460.dp)
+        else -> (configuration.screenWidthDp.dp * 1.5f).coerceIn(500.dp, 640.dp)
+    }
 
     Box(
         modifier = modifier
@@ -105,45 +110,55 @@ fun HeroBannerSkeleton(
                 )
         )
 
-        // Bố cục Adaptive Cinema Showcase (Trái: Thông tin phim | Phải: Card Poster lớn | Đáy: Dải Mini-Poster full width)
+        // Bố cục Adaptive Cinema Showcase
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(
-                    top = if (isTablet) 88.dp else 90.dp,
-                    bottom = 8.dp
+                    top = if (isTablet) 88.dp else 94.dp,
+                    bottom = if (!isTablet && !isLandscape) 12.dp else 8.dp
                 ),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = if (isTablet) 24.dp else 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Cột Trái: Tiêu đề trên cùng -> Tên gốc -> Hàng Chips ở dưới
-                Column(
+            if (!isTablet && !isLandscape) {
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = if (isTablet) 24.dp else 14.dp),
-                    verticalArrangement = Arrangement.Center
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight(0.92f)
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(brush)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     SkeletonBlock(
                         brush = brush,
-                        width = if (isTablet) 300.dp else 190.dp,
-                        height = if (isTablet) 28.dp else 22.dp,
+                        width = 240.dp,
+                        height = 24.dp,
                         cornerRadius = 6.dp
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     SkeletonBlock(
                         brush = brush,
-                        width = if (isTablet) 200.dp else 130.dp,
+                        width = 160.dp,
                         height = 14.dp,
                         cornerRadius = 4.dp
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -155,14 +170,56 @@ fun HeroBannerSkeleton(
                     }
                 }
 
-                // Cột Phải: Card Poster 2:3 lớn căn giữa
-                Box(
+                Spacer(modifier = Modifier.height(2.dp))
+            } else {
+                Row(
                     modifier = Modifier
-                        .fillMaxHeight(0.95f)
-                        .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(if (isTablet) 16.dp else 14.dp))
-                        .background(brush)
-                )
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = if (isTablet) 24.dp else 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Cột Trái: Tiêu đề trên cùng -> Tên gốc -> Hàng Chips ở dưới
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (isTablet) 24.dp else 14.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        SkeletonBlock(
+                            brush = brush,
+                            width = if (isTablet) 300.dp else 190.dp,
+                            height = if (isTablet) 28.dp else 22.dp,
+                            cornerRadius = 6.dp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SkeletonBlock(
+                            brush = brush,
+                            width = if (isTablet) 200.dp else 130.dp,
+                            height = 14.dp,
+                            cornerRadius = 4.dp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SkeletonBlock(brush = brush, width = 68.dp, height = 22.dp, cornerRadius = 8.dp)
+                            SkeletonBlock(brush = brush, width = 44.dp, height = 22.dp, cornerRadius = 8.dp)
+                            SkeletonBlock(brush = brush, width = 58.dp, height = 22.dp, cornerRadius = 8.dp)
+                            SkeletonBlock(brush = brush, width = 36.dp, height = 22.dp, cornerRadius = 8.dp)
+                        }
+                    }
+
+                    // Cột Phải: Card Poster 2:3 lớn căn giữa
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight(0.95f)
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(if (isTablet) 16.dp else 14.dp))
+                            .background(brush)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

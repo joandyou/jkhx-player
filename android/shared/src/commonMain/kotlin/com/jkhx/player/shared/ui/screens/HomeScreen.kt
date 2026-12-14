@@ -353,34 +353,44 @@ fun HomeScreen(
         // Category Menu Bar (matching Android)
         if (menuItems.isNotEmpty()) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = dimens.space16, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(horizontal = dimens.space16, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 itemsIndexed(menuItems) { index, menuItem ->
                     val isSelected = selectedMenuIndex == index
+                    val chipBg = if (isSelected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.50f)
+                    val chipTextColor = if (isSelected) Color.White else Color.White.copy(alpha = 0.92f)
+                    val chipBorder = if (isSelected) Modifier else Modifier.border(
+                        width = 0.75.dp,
+                        color = Color.White.copy(alpha = 0.22f),
+                        shape = CircleShape
+                    )
                     if (menuItem.hasDropdown) {
                         Box {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(CircleShape)
+                                    .background(chipBg)
+                                    .then(chipBorder)
                                     .clickable {
                                         expandedMenuIndex = if (expandedMenuIndex == index) null else index
                                     }
-                                    .padding(horizontal = 3.dp, vertical = 2.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = menuItem.title,
-                                    fontSize = 14.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else semantic.subText
+                                    color = chipTextColor,
+                                    maxLines = 1
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Icon(
                                     imageVector = Icons.Default.ArrowDropDown,
                                     contentDescription = null,
-                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else semantic.subText,
+                                    tint = chipTextColor,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -415,7 +425,9 @@ fun HomeScreen(
                     } else {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(CircleShape)
+                                .background(chipBg)
+                                .then(chipBorder)
                                 .clickable {
                                     selectedMenuIndex = index
                                     if (menuItem.slug == "home" || menuItem.slug.isNullOrBlank()) {
@@ -427,7 +439,6 @@ fun HomeScreen(
                                         }
                                         if (matchingIdx >= 0) {
                                             val headerOffset = (if (heroItems.isNotEmpty()) 1 else 0) +
-                                                (if (effectiveQuickCategories.isNotEmpty()) 1 else 0) +
                                                 (if (historyList.isNotEmpty()) 1 else 0)
                                             scope.launch {
                                                 listState.animateScrollToItem(headerOffset + matchingIdx)
@@ -439,13 +450,14 @@ fun HomeScreen(
                                         }
                                     }
                                 }
-                                .padding(horizontal = 3.dp, vertical = 2.dp)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 text = menuItem.title,
-                                fontSize = 14.sp,
+                                fontSize = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else semantic.subText
+                                color = chipTextColor,
+                                maxLines = 1
                             )
                         }
                     }
@@ -478,30 +490,6 @@ fun HomeScreen(
                                 val pid = hero.providerId ?: effectiveProviderId
                                 if (!pid.isNullOrBlank()) {
                                     onOpenDetail(pid, hero.slug, hero.name, hero.posterUrl ?: hero.thumbUrl)
-                                }
-                            }
-                        )
-                    }
-                }
-
-                if (effectiveQuickCategories.isNotEmpty()) {
-                    item(key = "quick_categories") {
-                        QuickCategoriesSection(
-                            sections = effectiveQuickCategories,
-                            onCategoryClick = { sec ->
-                                val pid = effectiveProviderId
-                                if (!pid.isNullOrBlank() && !sec.slug.isNullOrBlank()) {
-                                    onOpenMovieList(pid, sec.title, sec.type, sec.slug)
-                                } else {
-                                    val matchingIdx = sections.indexOfFirst { it.title == sec.title }
-                                    if (matchingIdx >= 0) {
-                                        val headerOffset = (if (heroItems.isNotEmpty()) 1 else 0) +
-                                            1 +
-                                            (if (historyList.isNotEmpty()) 1 else 0)
-                                        scope.launch {
-                                            listState.animateScrollToItem(headerOffset + matchingIdx)
-                                        }
-                                    }
                                 }
                             }
                         )
@@ -652,72 +640,6 @@ fun HomeScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun QuickCategoriesSection(
-    sections: List<HomeSection>,
-    onCategoryClick: (HomeSection) -> Unit
-) {
-    if (sections.isEmpty()) return
-    val strings = LocalAppStrings.current
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-    ) {
-        Text(
-            text = strings.quickCategoriesTitle,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-        )
-
-        val categoryGradients = listOf(
-            listOf(Color(0xFFE91E63), Color(0xFFC2185B)),
-            listOf(Color(0xFF5C6BC0), Color(0xFF3949AB)),
-            listOf(Color(0xFF009688), Color(0xFF00796B)),
-            listOf(Color(0xFFFF7043), Color(0xFFE64A19)),
-            listOf(Color(0xFF8E24AA), Color(0xFF6A1B9A)),
-            listOf(Color(0xFF0288D1), Color(0xFF01579B)),
-            listOf(Color(0xFF43A047), Color(0xFF2E7D32)),
-            listOf(Color(0xFFFB8C00), Color(0xFFEF6C00))
-        )
-
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            itemsIndexed(sections) { index, section ->
-                val gradientColors = categoryGradients[index % categoryGradients.size]
-                Surface(
-                    onClick = { onCategoryClick(section) },
-                    shape = ShapeTokens.Card,
-                    color = gradientColors[0],
-                    modifier = Modifier.height(48.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .background(Brush.horizontalGradient(gradientColors))
-                            .padding(horizontal = 18.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = section.title,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

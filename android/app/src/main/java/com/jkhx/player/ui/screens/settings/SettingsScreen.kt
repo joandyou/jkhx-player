@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import com.jkhx.player.update.AppUpdateManager
 import com.jkhx.player.update.AppReleaseInfo
@@ -32,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jkhx.player.JkhxApplication
@@ -702,9 +706,14 @@ fun SettingsScreen(
             val savedProxyType by settingsManager.customProxyType.collectAsState()
             val savedProxyHost by settingsManager.customProxyHost.collectAsState()
             val savedProxyPort by settingsManager.customProxyPort.collectAsState()
+            val savedProxyUsername by settingsManager.customProxyUsername.collectAsState()
+            val savedProxyPassword by settingsManager.customProxyPassword.collectAsState()
 
             var proxyHostInput by remember(savedProxyHost) { mutableStateOf(savedProxyHost) }
-            var proxyPortInput by remember(savedProxyPort) { mutableStateOf(if (savedProxyPort > 0) savedProxyPort.toString() else "1080") }
+            var proxyPortInput by remember(savedProxyPort) { mutableStateOf(if (savedProxyPort > 0) savedProxyPort.toString() else "") }
+            var proxyUsernameInput by remember(savedProxyUsername) { mutableStateOf(savedProxyUsername) }
+            var proxyPasswordInput by remember(savedProxyPassword) { mutableStateOf(savedProxyPassword) }
+            var showProxyPassword by remember { mutableStateOf(false) }
             var selectedProxyType by remember(savedProxyType) { mutableStateOf(savedProxyType) }
 
             var isTestingProxy by remember { mutableStateOf(false) }
@@ -788,6 +797,56 @@ fun SettingsScreen(
                             )
                         }
 
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = proxyUsernameInput,
+                                onValueChange = {
+                                    proxyUsernameInput = it
+                                    proxyTestResult = null
+                                },
+                                label = { Text(stringResource(R.string.settings_proxy_username_label)) },
+                                placeholder = { Text(stringResource(R.string.settings_proxy_username_placeholder)) },
+                                modifier = Modifier.weight(0.5f),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                )
+                            )
+
+                            OutlinedTextField(
+                                value = proxyPasswordInput,
+                                onValueChange = {
+                                    proxyPasswordInput = it
+                                    proxyTestResult = null
+                                },
+                                label = { Text(stringResource(R.string.settings_proxy_password_label)) },
+                                placeholder = { Text(stringResource(R.string.settings_proxy_password_placeholder)) },
+                                modifier = Modifier.weight(0.5f),
+                                singleLine = true,
+                                visualTransformation = if (showProxyPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconButton(onClick = { showProxyPassword = !showProxyPassword }) {
+                                        Icon(
+                                            imageVector = if (showProxyPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = null
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                )
+                            )
+                        }
+
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Row(
@@ -797,10 +856,13 @@ fun SettingsScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    val hostToSave = proxyHostInput.trim()
-                                    val portToSave = proxyPortInput.toIntOrNull() ?: 1080
+                                    val hostToSave = settingsManager.sanitizeProxyHost(proxyHostInput)
+                                    val portToSave = proxyPortInput.toIntOrNull() ?: 0
+                                    proxyHostInput = hostToSave
                                     settingsManager.setCustomProxyHost(hostToSave)
                                     settingsManager.setCustomProxyPort(portToSave)
+                                    settingsManager.setCustomProxyUsername(proxyUsernameInput.trim())
+                                    settingsManager.setCustomProxyPassword(proxyPasswordInput)
                                     settingsManager.setCustomProxyType(selectedProxyType)
                                     Toast.makeText(context, context.getString(R.string.settings_proxy_saved_toast), Toast.LENGTH_SHORT).show()
                                 },
@@ -821,7 +883,13 @@ fun SettingsScreen(
                                         proxyTestResult = null
                                         val hostToTest = proxyHostInput.trim().ifBlank { savedProxyHost }
                                         val portToTest = proxyPortInput.toIntOrNull() ?: savedProxyPort
-                                        val res = settingsManager.testProxyConnection(hostToTest, portToTest, selectedProxyType)
+                                        val res = settingsManager.testProxyConnection(
+                                            host = hostToTest,
+                                            port = portToTest,
+                                            type = selectedProxyType,
+                                            username = proxyUsernameInput.trim(),
+                                            password = proxyPasswordInput
+                                        )
                                         isTestingProxy = false
                                         proxyTestResult = res
                                     }
