@@ -83,9 +83,9 @@ fun HeroBannerSkeleton(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val bannerHeight = when {
-        isTablet -> 420.dp
-        isLandscape -> (configuration.screenHeightDp.dp * 0.54f).coerceIn(405.dp, 460.dp)
-        else -> (configuration.screenWidthDp.dp * 1.5f).coerceIn(500.dp, 640.dp)
+        isTablet -> 460.dp
+        isLandscape -> (configuration.screenHeightDp.dp * 0.72f).coerceIn(360.dp, 480.dp)
+        else -> (configuration.screenWidthDp.dp * 1.68f).coerceIn(560.dp, 720.dp)
     }
 
     Box(

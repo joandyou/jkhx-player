@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +64,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import com.jkhx.player.JkhxApplication
 import com.jkhx.player.core.database.entity.HistoryEntity
 import com.jkhx.player.core.cache.SessionCacheManager
@@ -198,6 +200,9 @@ fun HomeScreen(
     }
 
     val listState = rememberLazyListState()
+    val menuListState = rememberLazyListState()
+    var topOverlayHeightPx by remember { mutableIntStateOf(0) }
+    val extraScrollPaddingPx = with(LocalDensity.current) { 24.dp.roundToPx() }
     val snackbarHostState = remember { SnackbarHostState() }
 
     var loadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -352,13 +357,14 @@ fun HomeScreen(
                     quickCategories.addAll(validSections)
                 }
 
-                // Tự động làm giàu metadata TMDB cho các phim trên Hero Banner (áp dụng cho nguồn Phim)
+                // Tự động làm giàu metadata TMDB cho các phim trên Hero Banner (chỉ chạy khi người dùng đã nhập TMDB API Key)
                 val firstSection = validSections.firstOrNull()
+                val hasTmdbKey = com.jkhx.player.core.network.tmdb.TmdbConfig.hasApiKey()
                 val isMovieOrSeriesProvider = !pluginManager.isAdultProvider(targetId) &&
                     !pluginManager.isComicProvider(targetId) &&
                     !pluginManager.isNovelProvider(targetId) &&
                     !pluginManager.isLiveProvider(targetId)
-                if (firstSection != null && firstSection.items.isNotEmpty() && isMovieOrSeriesProvider) {
+                if (hasTmdbKey && firstSection != null && firstSection.items.isNotEmpty() && isMovieOrSeriesProvider) {
                     launch {
                         try {
                             val heroCandidates = firstSection.items.take(8)
@@ -366,7 +372,14 @@ fun HomeScreen(
                                 heroCandidates.map { item ->
                                     async {
                                         val itemRating = item.rating
-                                        if (!item.tmdbId.isNullOrBlank() || itemRating == null || itemRating <= 0.0) {
+                                        val needsEnrich = item.logoUrl.isNullOrBlank() ||
+                                            item.overview.isNullOrBlank() ||
+                                            item.runtime == null ||
+                                            item.genres.isEmpty() ||
+                                            itemRating == null ||
+                                            itemRating <= 0.0 ||
+                                            !item.tmdbId.isNullOrBlank()
+                                        if (needsEnrich) {
                                             com.jkhx.player.JkhxApplication.instance.tmdbRepository.enrichMovieItem(item)
                                         } else {
                                             item
@@ -794,6 +807,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
+                    .onSizeChanged { topOverlayHeightPx = it.height }
                     .drawBehind {
                         val alpha = topBarAlpha
                         if (alpha > 0f) {
@@ -963,6 +977,7 @@ fun HomeScreen(
                 // Category Menu Bar (Pill Chips nổi bật trên nền HeroBanner)
                 if (menuItems.isNotEmpty()) {
                     LazyRow(
+                        state = menuListState,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1047,21 +1062,30 @@ fun HomeScreen(
                                         .tvFocusableItem(cornerRadius = 20.dp, focusedScale = 1.05f)
                                         .clickable {
                                             selectedMenuIndex = index
+                                            coroutineScope.launch {
+                                                menuListState.animateScrollToItem((index - 1).coerceAtLeast(0))
+                                            }
                                             if (menuItem.slug == "home" || menuItem.slug.isNullOrBlank()) {
                                                 coroutineScope.launch {
                                                     listState.animateScrollToItem(0)
                                                 }
                                             } else {
-                                                val matchingSectionIndex = sections.indexOfFirst {
-                                                    it.title.equals(menuItem.title, ignoreCase = true) ||
-                                                    (!it.slug.isNullOrBlank() && it.slug.equals(menuItem.slug, ignoreCase = true))
+                                                val matchingSectionIndex = sections.indexOfFirst { sec ->
+                                                    !sec.slug.isNullOrBlank() &&
+                                                        !menuItem.slug.isNullOrBlank() &&
+                                                        sec.slug.equals(menuItem.slug, ignoreCase = true) &&
+                                                        (menuItem.type.isNullOrBlank() || sec.type.isNullOrBlank() || sec.type.equals(menuItem.type, ignoreCase = true))
+                                                }.takeIf { it >= 0 } ?: sections.indexOfFirst { sec ->
+                                                    sec.title.equals(menuItem.title, ignoreCase = true) ||
+                                                        (!sec.slug.isNullOrBlank() && sec.slug.equals(menuItem.slug, ignoreCase = true))
                                                 }
                                                 if (matchingSectionIndex >= 0) {
                                                     coroutineScope.launch {
                                                         val headerOffset = 1 + (if (watchHistory.isNotEmpty()) 1 else 0)
                                                         val maxIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
                                                         val target = (matchingSectionIndex + headerOffset).coerceAtMost(maxIndex)
-                                                        listState.animateScrollToItem(target)
+                                                        val topOffsetPx = if (topOverlayHeightPx > 0) -(topOverlayHeightPx + extraScrollPaddingPx) else 0
+                                                        listState.animateScrollToItem(index = target, scrollOffset = topOffsetPx)
                                                     }
                                                 } else {
                                                     onCategoryClick(
@@ -1164,10 +1188,11 @@ fun HeroBannerSection(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val bannerHeight = when {
-        isTablet -> 420.dp
-        isLandscape -> (configuration.screenHeightDp.dp * 0.54f).coerceIn(405.dp, 460.dp)
-        else -> (configuration.screenWidthDp.dp * 1.5f).coerceIn(500.dp, 640.dp)
+        isTablet -> 460.dp
+        isLandscape -> (configuration.screenHeightDp.dp * 0.72f).coerceIn(360.dp, 480.dp)
+        else -> (configuration.screenWidthDp.dp * 1.68f).coerceIn(560.dp, 720.dp)
     }
+    val hasTmdbKey = com.jkhx.player.core.network.tmdb.TmdbConfig.hasApiKey()
 
     // Tự động cuộn dải Mini-Poster Thumbnail theo trang hiện tại
     LaunchedEffect(pagerState.currentPage) {
@@ -1262,17 +1287,26 @@ fun HeroBannerSection(
                 )
         )
 
-        // Lớp bảo vệ chữ bên trái: Gradient ngang giúp chữ và chips luôn sắc nét mà không làm tối nền bên phải
+        // Lớp bảo vệ chữ bên trái: Gradient ngang kiểu Nuvio giúp logo & metadata nổi bật trên nền Backdrop
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.horizontalGradient(
-                        0.0f to Color(0xCC000000),
-                        0.42f to Color(0x66000000),
-                        0.72f to Color(0x15000000),
-                        1.0f to Color.Transparent
-                    )
+                    if (isTablet || isLandscape) {
+                        Brush.horizontalGradient(
+                            0.0f to Color(0xDD000000),
+                            0.46f to Color(0x8A000000),
+                            0.74f to Color(0x1F000000),
+                            1.0f to Color.Transparent
+                        )
+                    } else {
+                        Brush.horizontalGradient(
+                            0.0f to Color(0xCC000000),
+                            0.42f to Color(0x66000000),
+                            0.72f to Color(0x15000000),
+                            1.0f to Color.Transparent
+                        )
+                    }
                 )
         )
 
@@ -1360,35 +1394,11 @@ fun HeroBannerSection(
                         .padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val titleLength = currentMovie.name.length
-                    val titleFontSize = when {
-                        titleLength > 42 -> 17.sp
-                        titleLength > 24 -> 19.sp
-                        else -> 22.sp
-                    }
-                    val titleLineHeight = when {
-                        titleLength > 42 -> 22.sp
-                        titleLength > 24 -> 24.sp
-                        else -> 27.sp
-                    }
-
-                    Text(
-                        text = currentMovie.name,
-                        fontWeight = FontWeight.Black,
-                        fontSize = titleFontSize,
-                        lineHeight = titleLineHeight,
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(
-                            shadow = Shadow(
-                                color = Color.Black.copy(alpha = 0.85f),
-                                offset = Offset(0f, 2f),
-                                blurRadius = 8f
-                            )
-                        ),
-                        modifier = Modifier.clickable { onMovieClick(currentMovie) }
+                    HeroTitleOrLogo(
+                        movie = currentMovie,
+                        isPortraitMobile = true,
+                        isTablet = false,
+                        onClick = { onMovieClick(currentMovie) }
                     )
 
                     if (showOriginName) {
@@ -1407,49 +1417,53 @@ fun HeroBannerSection(
 
                     HeroMetadataChips(
                         movie = currentMovie,
-                        centered = true
+                        centered = true,
+                        showRichTmdbMeta = hasTmdbKey
                     )
+
+                    val overviewText = currentMovie.overview?.trim()
+                    if (hasTmdbKey && !overviewText.isNullOrBlank()) {
+                        Text(
+                            text = overviewText,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            color = Color.White.copy(alpha = 0.78f),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))
             } else {
-                // TABLET / LANDSCAPE: 2 cột (Trái: Thông tin phim, Phải: Card poster lớn)
+                // TABLET / LANDSCAPE: Bố cục Nuvio Cinema (Trái: ClearLogo + Metadata chấm tròn + Badge + Overview | Phải: Card Poster 2:3)
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = if (isTablet) 24.dp else 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = if (isTablet) 28.dp else 20.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = if (isTablet) 24.dp else 14.dp),
-                        verticalArrangement = Arrangement.Center
+                            .padding(end = if (isTablet) 28.dp else 18.dp, bottom = 6.dp),
+                        verticalArrangement = Arrangement.Bottom
                     ) {
-                        Text(
-                            text = currentMovie.name,
-                            fontWeight = FontWeight.Black,
-                            fontSize = if (isTablet) 26.sp else 20.sp,
-                            lineHeight = if (isTablet) 32.sp else 25.sp,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(
-                                shadow = Shadow(
-                                    color = Color.Black.copy(alpha = 0.85f),
-                                    offset = Offset(0f, 2f),
-                                    blurRadius = 8f
-                                )
-                            ),
-                            modifier = Modifier.clickable { onMovieClick(currentMovie) }
+                        HeroTitleOrLogo(
+                            movie = currentMovie,
+                            isPortraitMobile = false,
+                            isTablet = isTablet,
+                            onClick = { onMovieClick(currentMovie) }
                         )
 
-                        if (showOriginName) {
+                        if (showOriginName && currentMovie.logoUrl.isNullOrBlank()) {
                             Text(
                                 text = originName!!,
-                                fontSize = if (isTablet) 14.sp else 12.5.sp,
-                                color = Color.White.copy(alpha = 0.75f),
+                                fontSize = if (isTablet) 13.5.sp else 12.sp,
+                                color = Color.White.copy(alpha = 0.72f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 3.dp)
@@ -1458,17 +1472,33 @@ fun HeroBannerSection(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        HeroMetadataChips(
+                        HeroLandscapeNuvioMeta(
                             movie = currentMovie,
-                            centered = false
+                            showRichTmdbMeta = hasTmdbKey
                         )
+
+                        val overviewText = currentMovie.overview?.trim()
+                        if (!overviewText.isNullOrBlank()) {
+                            Text(
+                                text = overviewText,
+                                fontSize = if (isTablet) 13.sp else 12.sp,
+                                lineHeight = if (isTablet) 18.sp else 16.5.sp,
+                                color = Color.White.copy(alpha = 0.76f),
+                                textAlign = TextAlign.Start,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.92f)
+                                    .padding(top = 8.dp)
+                            )
+                        }
                     }
 
                     Card(
                         shape = RoundedCornerShape(if (isTablet) 16.dp else 14.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 14.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
                         modifier = Modifier
-                            .fillMaxHeight(0.95f)
+                            .fillMaxHeight(0.88f)
                             .aspectRatio(2f / 3f)
                             .border(
                                 width = 1.5.dp,
@@ -1605,11 +1635,186 @@ private fun HeroThumbnailStrip(
 }
 }
 
+@Composable
+private fun HeroTitleOrLogo(
+    movie: MovieItem,
+    isPortraitMobile: Boolean,
+    isTablet: Boolean,
+    onClick: () -> Unit
+) {
+    val logoUrl = movie.logoUrl?.trim()?.takeIf { it.isNotBlank() }
+    var logoLoadFailed by remember(movie.slug, logoUrl) { mutableStateOf(false) }
+
+    if (logoUrl != null && !logoLoadFailed) {
+        val context = LocalContext.current
+        AsyncImage(
+            model = remember(logoUrl) {
+                ImageRequest.Builder(context)
+                    .data(logoUrl)
+                    .crossfade(true)
+                    .allowHardware(true)
+                    .memoryCacheKey(logoUrl)
+                    .build()
+            },
+            contentDescription = movie.name,
+            contentScale = ContentScale.Fit,
+            alignment = if (isPortraitMobile) Alignment.Center else Alignment.CenterStart,
+            onError = { logoLoadFailed = true },
+            modifier = Modifier
+                .fillMaxWidth(if (isPortraitMobile) 0.78f else 0.85f)
+                .heightIn(max = if (isTablet) 80.dp else 68.dp)
+                .clickable { onClick() }
+        )
+    } else if (isPortraitMobile) {
+        val titleLength = movie.name.length
+        val titleFontSize = when {
+            titleLength > 42 -> 17.sp
+            titleLength > 24 -> 19.sp
+            else -> 22.sp
+        }
+        val titleLineHeight = when {
+            titleLength > 42 -> 22.sp
+            titleLength > 24 -> 24.sp
+            else -> 27.sp
+        }
+        Text(
+            text = movie.name,
+            fontWeight = FontWeight.Black,
+            fontSize = titleFontSize,
+            lineHeight = titleLineHeight,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.85f),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 8f
+                )
+            ),
+            modifier = Modifier.clickable { onClick() }
+        )
+    } else {
+        Text(
+            text = movie.name,
+            fontWeight = FontWeight.Black,
+            fontSize = if (isTablet) 26.sp else 20.sp,
+            lineHeight = if (isTablet) 32.sp else 25.sp,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.85f),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 8f
+                )
+            ),
+            modifier = Modifier.clickable { onClick() }
+        )
+    }
+}
+
+@Composable
+private fun HeroLandscapeNuvioMeta(
+    movie: MovieItem,
+    showRichTmdbMeta: Boolean
+) {
+    val typeLabel = if (movie.type == "series") {
+        stringResource(R.string.home_tag_series)
+    } else {
+        stringResource(R.string.home_tag_movie)
+    }
+    val primaryGenre = if (showRichTmdbMeta && movie.genres.isNotEmpty()) {
+        movie.genres.firstOrNull { it.isNotBlank() && !it.equals(typeLabel, ignoreCase = true) }
+    } else {
+        movie.category?.trim()?.takeIf { it.isNotBlank() && !it.equals(typeLabel, ignoreCase = true) }
+    }
+    val runtimeText = movie.runtime?.takeIf { showRichTmdbMeta && it > 0 }?.let { mins ->
+        val h = mins / 60
+        val rem = mins % 60
+        when {
+            h > 0 && rem > 0 -> "${h}h ${rem}m"
+            h > 0 -> "${h}h"
+            else -> "${rem}m"
+        }
+    }
+    val yearText = movie.year?.takeIf { it > 0 }?.toString()
+
+    // Dòng 1 kiểu Nuvio: Loại phim • Thể loại • Thời lượng • Năm
+    val primaryLine = listOfNotNull(typeLabel, primaryGenre, runtimeText, yearText).joinToString("  •  ")
+    if (primaryLine.isNotBlank()) {
+        Text(
+            text = primaryLine,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+
+    Spacer(modifier = Modifier.height(7.dp))
+
+    // Dòng 2 kiểu Nuvio: [Chất lượng | Trạng thái]  •  ★ X.X TMDB/IMDb  •  Quốc gia
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        val qualityLabel = movie.quality?.takeIf { it.isNotBlank() } ?: stringResource(R.string.home_tag_hd)
+        val statusLabel = movie.status?.trim()?.takeIf { showRichTmdbMeta && it.isNotBlank() }
+        val badgeText = if (statusLabel != null) "$qualityLabel  |  ${statusLabel.uppercase()}" else qualityLabel
+        Surface(
+            color = Color(0x44000000),
+            shape = RoundedCornerShape(6.dp),
+            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.35f))
+        ) {
+            Text(
+                text = badgeText,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.92f),
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+
+        val movieRating = movie.rating
+        if (movieRating != null && movieRating > 0.0) {
+            val isImdbSource = movie.slug.contains(Regex("""tt\d+""")) && movie.tmdbId.isNullOrBlank()
+            val ratingSourceLabel = if (isImdbSource) "IMDb" else "TMDB"
+            Text(text = "•", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
+            Text(
+                text = "★ ${String.format(java.util.Locale.US, "%.1f", movieRating)} $ratingSourceLabel",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFFFD700),
+                maxLines = 1
+            )
+        }
+
+        val country = movie.country?.trim()?.takeIf { it.isNotBlank() }
+        if (country != null) {
+            Text(text = "•", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
+            Text(
+                text = country,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.80f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroMetadataChips(
     movie: MovieItem,
-    centered: Boolean
+    centered: Boolean,
+    showRichTmdbMeta: Boolean
 ) {
     val typeLabel = if (movie.type == "series") {
         stringResource(R.string.home_tag_series)
@@ -1692,15 +1897,51 @@ private fun HeroMetadataChips(
             )
         }
 
-        val category = movie.category?.trim()
-        if (!category.isNullOrBlank() && !category.equals(typeLabel, ignoreCase = true)) {
+        val runtimeMinutes = movie.runtime
+        if (showRichTmdbMeta && runtimeMinutes != null && runtimeMinutes > 0) {
+            val hours = runtimeMinutes / 60
+            val minutes = runtimeMinutes % 60
+            val runtimeText = when {
+                hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
+                hours > 0 -> "${hours}h"
+                else -> "${minutes}m"
+            }
             Surface(
                 color = Color(0x55000000),
                 shape = ShapeTokens.Chip,
                 border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
             ) {
                 Text(
-                    text = category,
+                    text = runtimeText,
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        val genreChips = if (showRichTmdbMeta && movie.genres.isNotEmpty()) {
+            movie.genres
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.equals(typeLabel, ignoreCase = true) }
+                .distinctBy { it.lowercase() }
+                .take(2)
+        } else {
+            listOfNotNull(
+                movie.category?.trim()?.takeIf { it.isNotBlank() && !it.equals(typeLabel, ignoreCase = true) }
+            )
+        }
+
+        genreChips.forEach { genreLabel ->
+            Surface(
+                color = Color(0x55000000),
+                shape = ShapeTokens.Chip,
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f))
+            ) {
+                Text(
+                    text = genreLabel,
                     fontSize = 11.sp,
                     color = Color.White.copy(alpha = 0.9f),
                     fontWeight = FontWeight.Medium,

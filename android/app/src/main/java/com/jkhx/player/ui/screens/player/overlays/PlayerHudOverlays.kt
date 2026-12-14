@@ -22,9 +22,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -79,6 +85,9 @@ fun BoxScope.PlayerHudOverlays(
     isSeeking: Boolean = false,
     movieThumb: String?,
     movieName: String,
+    movieLogoUrl: String? = null,
+    movieTmdbId: String? = null,
+    movieOriginName: String? = null,
     currentEpisodeName: String,
     activeServerName: String,
     isLandscape: Boolean,
@@ -109,6 +118,24 @@ fun BoxScope.PlayerHudOverlays(
         ),
         label = "buffering_alpha"
     )
+
+    var resolvedLogoUrl by remember(movieLogoUrl, movieTmdbId, movieName) {
+        mutableStateOf(movieLogoUrl?.trim()?.takeIf { it.isNotBlank() })
+    }
+    LaunchedEffect(movieLogoUrl, movieTmdbId, movieOriginName, movieName) {
+        if (resolvedLogoUrl.isNullOrBlank() && com.jkhx.player.core.network.tmdb.TmdbConfig.hasApiKey()) {
+            val fetched = runCatching {
+                com.jkhx.player.JkhxApplication.instance.tmdbRepository.resolveLogoUrl(
+                    tmdbId = movieTmdbId,
+                    title = movieName,
+                    originName = movieOriginName
+                )
+            }.getOrNull()
+            if (!fetched.isNullOrBlank()) {
+                resolvedLogoUrl = fetched
+            }
+        }
+    }
 
     // 1. Nuvio-style Buffering Overlay: Hợp nhất lớp phủ mở màn đầu phim & lớp phủ đệm giữa phim
     val isBufferingOverlayVisible = !isWebViewMode && errorMessage == null && (
@@ -151,6 +178,7 @@ fun BoxScope.PlayerHudOverlays(
 
             BufferingInfoContent(
                 movieName = movieName,
+                movieLogoUrl = resolvedLogoUrl,
                 currentEpisodeName = currentEpisodeName,
                 activeServerName = activeServerName,
                 isLandscape = isLandscape,
@@ -431,6 +459,7 @@ fun BoxScope.PlayerHudOverlays(
 @Composable
 private fun BufferingInfoContent(
     movieName: String,
+    movieLogoUrl: String? = null,
     currentEpisodeName: String,
     activeServerName: String,
     isLandscape: Boolean,
@@ -446,17 +475,34 @@ private fun BufferingInfoContent(
             .fillMaxWidth(0.85f)
             .padding(24.dp)
     ) {
-        Text(
-            text = movieName,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = if (isLandscape) 18.sp else 16.sp
-            ),
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        val cleanLogoUrl = movieLogoUrl?.trim()?.takeIf { it.isNotBlank() }
+        var logoLoadFailed by remember(cleanLogoUrl) { mutableStateOf(false) }
+
+        if (cleanLogoUrl != null && !logoLoadFailed) {
+            AsyncImage(
+                model = cleanLogoUrl,
+                contentDescription = movieName,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.Center,
+                onError = { logoLoadFailed = true },
+                modifier = Modifier
+                    .widthIn(max = if (isLandscape) 320.dp else 260.dp)
+                    .heightIn(max = if (isLandscape) 78.dp else 64.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        } else {
+            Text(
+                text = movieName,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (isLandscape) 18.sp else 16.sp
+                ),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Spacer(modifier = Modifier.height(4.dp))
         val epAndServer = buildString {
             append(currentEpisodeName)

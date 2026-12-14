@@ -82,7 +82,8 @@ class StremioPluginWrapper(
             category = genres.firstOrNull(),
             providerId = this@StremioPluginWrapper.id,
             rating = imdbRating?.takeIf { it.isNotBlank() }?.toDoubleOrNull(),
-            tmdbId = if (id.startsWith("tmdb:", ignoreCase = true)) id.substringAfter(":") else null
+            tmdbId = if (id.startsWith("tmdb:", ignoreCase = true)) id.substringAfter(":") else null,
+            logoUrl = logo?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -331,6 +332,7 @@ class StremioPluginWrapper(
             genres = meta.genres,
             imdbId = imdbId,
             tmdbId = tmdbId,
+            logoUrl = meta.logo?.takeIf { it.isNotBlank() },
             episodes = servers
         )
     }

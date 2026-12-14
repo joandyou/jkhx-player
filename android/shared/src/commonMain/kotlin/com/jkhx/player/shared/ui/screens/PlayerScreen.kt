@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -245,6 +247,25 @@ fun PlayerScreen(
             showResumeDialog = true
         }
         startPositionMs = saved
+    }
+
+    var resolvedLogoUrl by remember(detail.slug, detail.logoUrl) {
+        mutableStateOf(detail.logoUrl?.trim()?.takeIf { it.isNotBlank() })
+    }
+    LaunchedEffect(detail.slug, detail.logoUrl) {
+        if (resolvedLogoUrl.isNullOrBlank() && com.jkhx.player.core.network.tmdb.TmdbConfig.hasApiKey()) {
+            val fetched = runCatching {
+                container.tmdbRepository.resolveLogoUrl(
+                    tmdbId = detail.tmdbId,
+                    title = detail.name,
+                    originName = detail.originName,
+                    type = detail.type
+                )
+            }.getOrNull()
+            if (!fetched.isNullOrBlank()) {
+                resolvedLogoUrl = fetched
+            }
+        }
     }
 
     LaunchedEffect(playbackState.isPlaying, playbackState.isBuffering, playbackState.positionMs, playbackState.errorMessage) {
@@ -649,13 +670,23 @@ fun PlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(dimens.space10)
                 ) {
-                    Text(
-                        text = detail.name,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    com.jkhx.player.shared.ui.components.JkhxLogoOrFallback(
+                        logoUrl = resolvedLogoUrl,
+                        contentDescription = detail.name,
+                        alignment = Alignment.Center,
+                        modifier = Modifier
+                            .widthIn(max = 280.dp)
+                            .heightIn(max = 72.dp),
+                        fallback = {
+                            Text(
+                                text = detail.name,
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     )
                     val serverSubtitle = "${server.serverName} • ${episode.name}"
                     Text(

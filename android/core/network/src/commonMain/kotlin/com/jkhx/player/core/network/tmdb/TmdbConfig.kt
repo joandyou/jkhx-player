@@ -10,6 +10,8 @@ object TmdbConfig {
     @Volatile
     var apiKey: String = DEFAULT_API_KEY
 
+    fun hasApiKey(): Boolean = apiKey.trim().isNotEmpty()
+
     const val TMDB_API_BASE = "https://api.themoviedb.org/3"
     const val TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p"
 

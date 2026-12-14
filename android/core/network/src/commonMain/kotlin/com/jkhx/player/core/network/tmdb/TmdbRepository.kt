@@ -81,9 +81,12 @@ class TmdbRepository(
 
     private suspend fun fetchEndpoint(mediaType: String, tmdbId: String, language: String): TmdbDetailResponse? {
         val endpoint = "$mediaType/$tmdbId"
+        val langCode = language.substringBefore("-").lowercase()
+        val imageLanguages = listOf(langCode, "en", "null").distinct().joinToString(",")
         val params = mapOf(
             "language" to language,
-            "append_to_response" to "credits,videos,external_ids"
+            "append_to_response" to "credits,videos,external_ids,images",
+            "include_image_language" to imageLanguages
         )
         val bodyStr = fetchTmdbApi(endpoint, params) ?: return null
         return try {
@@ -91,6 +94,22 @@ class TmdbRepository(
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun selectBestLogoUrl(tmdb: TmdbDetailResponse): String? {
+        val logos = tmdb.images?.logos.orEmpty().filter { !it.filePath.isNullOrBlank() }
+        if (logos.isEmpty()) return null
+        val langCode = TmdbConfig.getAppLanguage().substringBefore("-").lowercase()
+        val best = logos.minByOrNull { img ->
+            val iso = img.iso6391?.lowercase()
+            when {
+                iso == langCode -> 0
+                iso == "en" -> 1
+                iso == null -> 2
+                else -> 3
+            }
+        }
+        return TmdbConfig.proxiedImageUrl(best?.filePath, "w500")
     }
 
     private suspend fun fetchExternalImdbId(mediaType: String, tmdbId: String): String? {
@@ -341,6 +360,7 @@ class TmdbRepository(
             original.episodes
         }
 
+        val tmdbLogo = selectBestLogoUrl(tmdb)
         original.copy(
             name = finalName,
             originName = finalOriginName,
@@ -361,12 +381,14 @@ class TmdbRepository(
             genres = tmdbGenres,
             tmdbId = resolvedTmdbId,
             imdbId = tmdb.effectiveImdbId ?: original.imdbId,
+            logoUrl = original.logoUrl?.takeIf { it.isNotBlank() } ?: tmdbLogo,
             trailerUrl = trailerKey?.let { "https://www.youtube.com/watch?v=$it" } ?: original.trailerUrl,
             episodes = enrichedEpisodes
         )
     }
 
     suspend fun enrichMovieItem(item: MovieItem): MovieItem = withContext(Dispatchers.Default) {
+        if (!TmdbConfig.hasApiKey()) return@withContext item
         var resolvedTmdbId = item.tmdbId?.trim()
         if (resolvedTmdbId.isNullOrBlank()) {
             val query = item.originName?.ifBlank { null } ?: item.name
@@ -385,6 +407,11 @@ class TmdbRepository(
         val dateStr = tmdb.releaseDate ?: tmdb.firstAirDate
         val tmdbYear = dateStr?.take(4)?.toIntOrNull()
         val tmdbCountry = tmdb.productionCountries.firstOrNull()?.name
+        val tmdbOverview = tmdb.overview?.trim()?.takeIf { it.isNotBlank() }
+        val tmdbRuntime = tmdb.runtime?.takeIf { it > 0 }
+        val tmdbGenres = tmdb.genres.map { it.name.trim() }.filter { it.isNotBlank() }
+        val tmdbStatus = tmdb.status?.trim()?.takeIf { it.isNotBlank() }
+        val tmdbLogo = selectBestLogoUrl(tmdb)
 
         val finalName = if (item.name.isNotBlank()) item.name else if (!tmdbTitle.isNullOrBlank()) tmdbTitle else item.name
         val finalOrigin = if (!item.originName.isNullOrBlank()) item.originName else tmdbOriginTitle
@@ -411,9 +438,34 @@ class TmdbRepository(
             thumbUrl = finalThumb,
             year = item.year ?: tmdbYear,
             rating = existingRating ?: tmdb.voteAverage,
+            category = item.category?.takeIf { it.isNotBlank() } ?: tmdbGenres.firstOrNull(),
             tmdbId = if (keepImdbMarker) item.tmdbId else resolvedTmdbId,
-            country = item.country ?: tmdbCountry
+            country = item.country ?: tmdbCountry,
+            overview = item.overview?.takeIf { it.isNotBlank() } ?: tmdbOverview,
+            runtime = item.runtime?.takeIf { it > 0 } ?: tmdbRuntime,
+            genres = if (item.genres.isNotEmpty()) item.genres else tmdbGenres,
+            status = item.status?.takeIf { it.isNotBlank() } ?: tmdbStatus,
+            logoUrl = item.logoUrl?.takeIf { it.isNotBlank() } ?: tmdbLogo
         )
+    }
+
+    suspend fun resolveLogoUrl(
+        tmdbId: String? = null,
+        title: String? = null,
+        originName: String? = null,
+        type: String? = null
+    ): String? = withContext(Dispatchers.Default) {
+        if (!TmdbConfig.hasApiKey()) return@withContext null
+        var resolvedId = tmdbId?.trim()?.takeIf { it.isNotBlank() }
+        if (resolvedId == null) {
+            val query = originName?.trim()?.takeIf { it.isNotBlank() }
+                ?: title?.trim()?.takeIf { it.isNotBlank() }
+                ?: return@withContext null
+            resolvedId = searchTmdbId(query, type)?.toString()
+        }
+        if (resolvedId.isNullOrBlank()) return@withContext null
+        val tmdb = getTmdbDetail(resolvedId, type) ?: return@withContext null
+        selectBestLogoUrl(tmdb)
     }
 
     suspend fun searchTmdbId(query: String, type: String? = null): Long? = withContext(Dispatchers.IO) {

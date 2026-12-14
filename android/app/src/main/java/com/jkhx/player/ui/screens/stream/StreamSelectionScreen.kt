@@ -23,8 +23,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
@@ -252,19 +254,244 @@ fun StreamSelectionScreen(
     }
 
     val backdropUrl = movieDetail.backdropUrl ?: movieDetail.posterUrl
+    val configuration = LocalConfiguration.current
+    val isWideLayout = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
+        configuration.screenWidthDp >= 600
+
+    val streamsListPanel: @Composable ColumnScope.() -> Unit = {
+        // Hàng lọc Chips (Filter row)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Nút reload quét lại
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 8.dp)
+                    .size(36.dp)
+                    .tvFocusableItem(cornerRadius = 18.dp, focusedScale = 1.08f)
+                    .clickable(enabled = !isLoading) { refreshKey++ }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.streams_reload),
+                        tint = if (isLoading) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(rotationAngle)
+                    )
+                }
+            }
+
+            LazyRow(
+                contentPadding = PaddingValues(end = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                // Chip "Tất cả"
+                item {
+                    FilterChip(
+                        selected = selectedGroupFilter == null,
+                        onClick = {
+                            selectedGroupFilter = null
+                            ActivePlayerSession.lastSelectedStreamGroup = null
+                        },
+                        modifier = Modifier.tvFocusableItem(cornerRadius = 8.dp, focusedScale = 1.05f),
+                        label = {
+                            Text(
+                                stringResource(R.string.streams_all_filter),
+                                fontSize = 12.sp,
+                                fontWeight = if (selectedGroupFilter == null) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+                }
+
+                // Chips theo từng Provider / Addon
+                items(availableGroups) { group ->
+                    val isSelected = selectedGroupFilter == group
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            val newFilter = if (isSelected) null else group
+                            selectedGroupFilter = newFilter
+                            ActivePlayerSession.lastSelectedStreamGroup = newFilter
+                        },
+                        modifier = Modifier.tvFocusableItem(cornerRadius = 8.dp, focusedScale = 1.05f),
+                        label = {
+                            Text(
+                                text = group,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+                }
+            }
+        }
+
+        // Thanh Loading tiệm tiến
+        AnimatedVisibility(visible = isLoading) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        }
+
+        // Danh sách các Card Luồng Phát (Stream Cards)
+        if (allStreams.isEmpty() && !isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(32.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.streams_empty),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(onClick = { refreshKey++ }) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.common_retry))
+                    }
+                }
+            }
+        } else if (displayedStreams.isEmpty() && !isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(32.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.streams_filter_empty, selectedGroupFilter ?: ""),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(onClick = {
+                        selectedGroupFilter = null
+                        ActivePlayerSession.lastSelectedStreamGroup = null
+                    }) {
+                        Text(stringResource(R.string.streams_view_all_count, allStreams.size))
+                    }
+                }
+            }
+        } else if (displayedStreams.isEmpty() && isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(32.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = if (selectedGroupFilter != null) {
+                            stringResource(R.string.streams_searching_source, selectedGroupFilter ?: "")
+                        } else {
+                            stringResource(R.string.streams_scanning)
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.5.sp
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                groupedStreams.forEach { (groupName, streamsInGroup) ->
+                    item(key = "header_$groupName") {
+                        Text(
+                            text = groupName,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp)
+                        )
+                    }
+
+                    itemsIndexed(
+                        items = streamsInGroup,
+                        key = { index, streamItem -> "${streamItem.id}_$index" }
+                    ) { _, streamItem ->
+                        StreamCardItem(
+                            item = streamItem,
+                            compiledFilters = compiledFilters,
+                            badgePlacement = badgePlacement,
+                            showSizeBadges = showSizeBadges,
+                            showAddonIcon = showAddonIcon,
+                            onClick = {
+                                when (defaultPlayerMode) {
+                                    DefaultPlayerMode.EXTERNAL -> playStreamExternal(streamItem)
+                                    DefaultPlayerMode.ALWAYS_ASK -> askPlayerModalStream = streamItem
+                                    DefaultPlayerMode.INTERNAL, DefaultPlayerMode.MPV -> onStreamSelected(streamItem)
+                                }
+                            },
+                            onLongClick = { onCopyStream(streamItem) },
+                            onDownloadClick = { downloadModalStream = streamItem }
+                        )
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(48.dp))
+                }
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // 1. Ảnh Backdrop mờ ở góc trên
-        if (!backdropUrl.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(260.dp)
-            ) {
+        if (isWideLayout) {
+            // --- BỐ CỤC NGANG 2 CỘT CHUẨN NUVIO (40% Trái: Thông tin phim | 60% Phải: Tab Chip + Luồng phát) ---
+            if (!backdropUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = backdropUrl,
                     contentDescription = null,
@@ -275,317 +502,264 @@ fun StreamSelectionScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.4f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
-                                    MaterialTheme.colorScheme.background
-                                )
+                            Brush.horizontalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.78f),
+                                0.45f to Color.Black.copy(alpha = 0.60f),
+                                1.0f to Color.Black.copy(alpha = 0.72f)
                             )
                         )
                 )
             }
-        }
 
-        // 2. Nội dung chính
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-        ) {
-            // Header: Nút Back
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.45f),
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
-                            tint = Color.White
-                        )
-                    }
-                }
-            }
-
-            // Info Section: Tên phim nổi bật đưa lên dòng đầu, bên dưới là thông tin Mùa/Tập & Tiêu đề tập
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = movieDetail.name,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // CỘT TRÁI (40%): Nút Back + Thông tin phim (Logo/Tiêu đề, Mùa/Tập, Metadata, Mô tả)
+                Box(
+                    modifier = Modifier
+                        .weight(0.40f)
+                        .fillMaxHeight()
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.50f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .size(40.dp)
                     ) {
-                        Text(
-                            text = seasonEpisodeBadge,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                    if (episode.name.isNotBlank() && !episode.name.equals(seasonEpisodeBadge, ignoreCase = true)) {
-                        Text(
-                            text = episode.name,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            // Hàng lọc Chips (Filter row)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Nút reload quét lại
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .padding(start = 16.dp, end = 8.dp)
-                        .size(36.dp)
-                        .tvFocusableItem(cornerRadius = 18.dp, focusedScale = 1.08f)
-                        .clickable(enabled = !isLoading) { refreshKey++ }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.streams_reload),
-                            tint = if (isLoading) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .rotate(rotationAngle)
-                        )
-                    }
-                }
-
-                LazyRow(
-                    contentPadding = PaddingValues(end = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    // Chip "Tất cả"
-                    item {
-                        FilterChip(
-                            selected = selectedGroupFilter == null,
-                            onClick = {
-                                selectedGroupFilter = null
-                                ActivePlayerSession.lastSelectedStreamGroup = null
-                            },
-                            modifier = Modifier.tvFocusableItem(cornerRadius = 8.dp, focusedScale = 1.05f),
-                            label = {
-                                Text(
-                                    stringResource(R.string.streams_all_filter),
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selectedGroupFilter == null) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.common_back),
+                                tint = Color.White
                             )
-                        )
-                    }
-
-                    // Chips theo từng Provider / Addon
-                    items(availableGroups) { group ->
-                        val isSelected = selectedGroupFilter == group
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                val newFilter = if (isSelected) null else group
-                                selectedGroupFilter = newFilter
-                                ActivePlayerSession.lastSelectedStreamGroup = newFilter
-                            },
-                            modifier = Modifier.tvFocusableItem(cornerRadius = 8.dp, focusedScale = 1.05f),
-                            label = {
-                                Text(
-                                    text = group,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
-                    }
-                }
-            }
-
-            // Thanh Loading tiệm tiến
-            AnimatedVisibility(visible = isLoading) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            }
-
-            // Danh sách các Card Luồng Phát (Stream Cards)
-            if (allStreams.isEmpty() && !isLoading) {
-                // Empty State chung
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(32.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.streams_empty),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 14.sp
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(onClick = { refreshKey++ }) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.common_retry))
                         }
                     }
-                }
-            } else if (displayedStreams.isEmpty() && !isLoading) {
-                // Nguồn người dùng đang chọn không có luồng phát, nhưng các nguồn khác có luồng
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
+
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(32.dp)
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 52.dp, end = 8.dp, bottom = 8.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.Start
                     ) {
-                        Text(
-                            text = stringResource(R.string.streams_filter_empty, selectedGroupFilter ?: ""),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(onClick = {
-                            selectedGroupFilter = null
-                            ActivePlayerSession.lastSelectedStreamGroup = null
-                        }) {
-                            Text(stringResource(R.string.streams_view_all_count, allStreams.size))
-                        }
-                    }
-                }
-            } else if (displayedStreams.isEmpty() && isLoading) {
-                // Đang tìm kiếm luồng từ nguồn đã chọn
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(32.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = if (selectedGroupFilter != null) {
-                                stringResource(R.string.streams_searching_source, selectedGroupFilter ?: "")
-                            } else {
-                                stringResource(R.string.streams_scanning)
-                            },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.5.sp
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                    groupedStreams.forEach { (groupName, streamsInGroup) ->
-                        // Header nhóm (Provider header)
-                        item(key = "header_$groupName") {
+                        val logoUrl = movieDetail.logoUrl?.trim()?.takeIf { it.isNotBlank() }
+                        var logoFailed by remember(logoUrl) { mutableStateOf(false) }
+
+                        if (logoUrl != null && !logoFailed) {
+                            AsyncImage(
+                                model = logoUrl,
+                                contentDescription = movieDetail.name,
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.CenterStart,
+                                onError = { logoFailed = true },
+                                modifier = Modifier
+                                    .fillMaxWidth(0.88f)
+                                    .heightIn(max = 72.dp)
+                            )
+                        } else {
                             Text(
-                                text = groupName,
+                                text = movieDetail.name,
+                                fontSize = 22.sp,
+                                lineHeight = 27.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Mùa/Tập & Tên tập
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                            ) {
+                                Text(
+                                    text = seasonEpisodeBadge,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            if (episode.name.isNotBlank() && !episode.name.equals(seasonEpisodeBadge, ignoreCase = true)) {
+                                Text(
+                                    text = episode.name,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White.copy(alpha = 0.90f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Metadata gọn: Năm • Điểm đánh giá • Thể loại
+                        val metaLine = buildList {
+                            movieDetail.year?.takeIf { it > 0 }?.let { add(it.toString()) }
+                            movieDetail.rating?.takeIf { it > 0.0 }?.let {
+                                add("★ ${String.format(java.util.Locale.US, "%.1f", it)}")
+                            }
+                            movieDetail.genres.take(2).forEach { g ->
+                                if (g.isNotBlank()) add(g)
+                            }
+                        }.joinToString("  •  ")
+
+                        if (metaLine.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = metaLine,
                                 fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        val synopsis = (episode.overview?.takeIf { it.isNotBlank() } ?: movieDetail.description)?.trim()
+                        if (!synopsis.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = synopsis,
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.5.sp,
+                                color = Color.White.copy(alpha = 0.72f),
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // CỘT PHẢI (60%): Panel kính tối bo tròn chứa Tab Chip lọc nguồn + Danh sách luồng phát
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .weight(0.60f)
+                        .fillMaxHeight()
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        streamsListPanel()
+                    }
+                }
+            }
+        } else {
+            // --- BỐ CỤC DỌC (PORTRAIT) GIỮ NGUYÊN ---
+            if (!backdropUrl.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                ) {
+                    AsyncImage(
+                        model = backdropUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.4f),
+                                        MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+                                        MaterialTheme.colorScheme.background
+                                    )
+                                )
+                            )
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.45f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.common_back),
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = movieDetail.name,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        ) {
+                            Text(
+                                text = seasonEpisodeBadge,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
-
-                        // Danh sách Card luồng trong nhóm
-                        itemsIndexed(
-                            items = streamsInGroup,
-                            key = { index, streamItem -> "${streamItem.id}_$index" }
-                        ) { _, streamItem ->
-                            StreamCardItem(
-                                item = streamItem,
-                                compiledFilters = compiledFilters,
-                                badgePlacement = badgePlacement,
-                                showSizeBadges = showSizeBadges,
-                                showAddonIcon = showAddonIcon,
-                                onClick = {
-                                    when (defaultPlayerMode) {
-                                        DefaultPlayerMode.EXTERNAL -> playStreamExternal(streamItem)
-                                        DefaultPlayerMode.ALWAYS_ASK -> askPlayerModalStream = streamItem
-                                        DefaultPlayerMode.INTERNAL, DefaultPlayerMode.MPV -> onStreamSelected(streamItem)
-                                    }
-                                },
-                                onLongClick = { onCopyStream(streamItem) },
-                                onDownloadClick = { downloadModalStream = streamItem }
+                        if (episode.name.isNotBlank() && !episode.name.equals(seasonEpisodeBadge, ignoreCase = true)) {
+                            Text(
+                                text = episode.name,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-
-                    item {
-                        Spacer(modifier = Modifier.height(60.dp))
                     }
                 }
+
+                streamsListPanel()
             }
         }
     }

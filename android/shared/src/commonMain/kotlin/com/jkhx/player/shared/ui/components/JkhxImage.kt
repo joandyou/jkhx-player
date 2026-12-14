@@ -97,6 +97,38 @@ fun JkhxAsyncImage(
 }
 
 @Composable
+fun JkhxLogoOrFallback(
+    logoUrl: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center,
+    fallback: @Composable () -> Unit
+) {
+    val cleanUrl = logoUrl?.trim()?.takeIf { it.isNotBlank() }
+    if (cleanUrl == null) {
+        fallback()
+        return
+    }
+
+    val context = LocalPlatformContext.current
+    val request = ImageRequest.Builder(context)
+        .data(cleanUrl)
+        .httpHeaders(NetworkHeaders.Builder().set("User-Agent", DEFAULT_MOBILE_UA).build())
+        .crossfade(true)
+        .build()
+
+    SubcomposeAsyncImage(
+        model = request,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        alignment = alignment,
+        contentScale = ContentScale.Fit,
+        loading = { fallback() },
+        error = { fallback() }
+    )
+}
+
+@Composable
 private fun ImageFallbackPlaceholder(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),

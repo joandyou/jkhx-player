@@ -91,6 +91,7 @@ import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.logging.JkhxLogger
 import com.jkhx.player.shared.ui.components.EmptyStateCard
 import com.jkhx.player.shared.ui.components.JkhxAsyncImage
+import com.jkhx.player.shared.ui.components.JkhxLogoOrFallback
 import com.jkhx.player.shared.ui.components.PosterCard
 import com.jkhx.player.shared.ui.components.SectionHeader
 import com.jkhx.player.shared.ui.components.SharedProviderSelectorModal
@@ -98,6 +99,9 @@ import com.jkhx.player.shared.ui.components.SkeletonRow
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -203,6 +207,39 @@ fun HomeScreen(
                     home.quickCategories
                 } else {
                     collected.toList()
+                }
+
+                // Làm giàu ClearLogo & metadata TMDB cho 8 phim Hero Banner khi người dùng đã nhập TMDB API Key
+                val firstSec = collected.firstOrNull()
+                val isMovieOrSeriesProvider = !pluginManager.isAdultProvider(targetId) &&
+                    !pluginManager.isComicProvider(targetId) &&
+                    !pluginManager.isNovelProvider(targetId) &&
+                    !pluginManager.isLiveProvider(targetId)
+                if (com.jkhx.player.core.network.tmdb.TmdbConfig.hasApiKey() &&
+                    firstSec != null &&
+                    firstSec.items.isNotEmpty() &&
+                    isMovieOrSeriesProvider
+                ) {
+                    scope.launch {
+                        runCatching {
+                            val heroCandidates = firstSec.items.take(8)
+                            val enrichedHero = coroutineScope {
+                                heroCandidates.map { item ->
+                                    async {
+                                        if (item.logoUrl.isNullOrBlank() || item.overview.isNullOrBlank()) {
+                                            container.tmdbRepository.enrichMovieItem(item)
+                                        } else {
+                                            item
+                                        }
+                                    }
+                                }.awaitAll()
+                            }
+                            if (sections.isNotEmpty()) {
+                                val remaining = if (firstSec.items.size > 8) firstSec.items.drop(8) else emptyList()
+                                sections = listOf(firstSec.copy(items = enrichedHero + remaining)) + sections.drop(1)
+                            }
+                        }
+                    }
                 }
 
                 val remoteMenu = runCatching { plugin.getMenu(forceRefresh = forceRefresh) }.getOrNull()
@@ -734,12 +771,22 @@ private fun HeroBannerCarousel(
                             color = Color.White
                         )
                     }
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    JkhxLogoOrFallback(
+                        logoUrl = item.logoUrl,
+                        contentDescription = item.name,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .heightIn(max = 64.dp),
+                        fallback = {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     )
                     val sub = listOfNotNull(item.originName, item.episodeCurrent, item.year?.toString())
                         .filter { it.isNotBlank() }

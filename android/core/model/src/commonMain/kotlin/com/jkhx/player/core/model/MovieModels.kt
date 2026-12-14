@@ -42,7 +42,12 @@ data class MovieItem(
     val episodeCurrent: String? = null,
     val rating: Double? = null,
     val tmdbId: String? = null,
-    val country: String? = null
+    val country: String? = null,
+    val overview: String? = null,
+    val runtime: Int? = null,
+    val genres: List<String> = emptyList(),
+    val status: String? = null,
+    val logoUrl: String? = null
 )
 
 @Serializable
@@ -201,6 +206,7 @@ data class MovieDetail(
     val trailerUrl: String? = null,
     val tmdbId: String? = null,
     val imdbId: String? = null,
+    val logoUrl: String? = null,
     val episodes: List<EpisodeServer> = emptyList()
 )
 

@@ -59,6 +59,21 @@ data class TmdbExternalIds(
 )
 
 @Serializable
+data class TmdbImage(
+    @SerialName("file_path")
+    val filePath: String? = null,
+    @SerialName("iso_639_1")
+    val iso6391: String? = null,
+    @SerialName("iso_3166_1")
+    val iso31661: String? = null
+)
+
+@Serializable
+data class TmdbImagesResponse(
+    val logos: List<TmdbImage> = emptyList()
+)
+
+@Serializable
 data class TmdbDetailResponse(
     val id: Long? = null,
     val title: String? = null, // Movie
@@ -91,7 +106,8 @@ data class TmdbDetailResponse(
     @SerialName("imdb_id")
     val imdbId: String? = null,
     @SerialName("external_ids")
-    val externalIds: TmdbExternalIds? = null
+    val externalIds: TmdbExternalIds? = null,
+    val images: TmdbImagesResponse? = null
 ) {
     val effectiveImdbId: String?
         get() = imdbId ?: externalIds?.imdbId

@@ -1,15 +1,21 @@
 package com.jkhx.player.shared.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +24,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MenuBook
@@ -32,6 +42,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,10 +55,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jkhx.player.core.database.entity.HistoryEntity
 import com.jkhx.player.core.model.EpisodeData
 import com.jkhx.player.core.model.EpisodeServer
@@ -59,6 +73,8 @@ import com.jkhx.player.plugin.manager.stremio.StremioPluginWrapper
 import com.jkhx.player.shared.app.JkhxAppContainer
 import com.jkhx.player.shared.logging.JkhxLogger
 import com.jkhx.player.shared.ui.components.EmptyStateCard
+import com.jkhx.player.shared.ui.components.JkhxAsyncImage
+import com.jkhx.player.shared.ui.components.JkhxLogoOrFallback
 import com.jkhx.player.shared.ui.i18n.LocalAppStrings
 import com.jkhx.player.shared.ui.theme.ShapeTokens
 import com.jkhx.player.shared.ui.theme.SharedAppTheme
@@ -264,42 +280,7 @@ fun StreamSelectionScreen(
         resolveAll()
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = dimens.space8, vertical = dimens.space6),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = detail.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${server.serverName} • ${episode.name}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantic.subText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(onClick = { resolveAll() }, enabled = !isResolving) {
-                Icon(Icons.Default.Refresh, contentDescription = strings.reload)
-            }
-        }
-
+    val streamsListPanel: @Composable ColumnScope.(showReloadRow: Boolean) -> Unit = { showReloadRow ->
         if (isResolving) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(
@@ -330,40 +311,59 @@ fun StreamSelectionScreen(
                 if (selectedGroupFilter == null) streamOptions else streamOptions.filter { it.groupLabel == selectedGroupFilter }
             }
 
-            if (groupTabs.isNotEmpty()) {
-                LazyRow(
+            if (groupTabs.isNotEmpty() || showReloadRow) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = dimens.space16, vertical = dimens.space6),
-                    horizontalArrangement = Arrangement.spacedBy(dimens.space8)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    item(key = "all_sources") {
-                        FilterChip(
-                            selected = selectedGroupFilter == null,
-                            onClick = { selectedGroupFilter = null },
-                            label = { Text("${strings.allSources} (${streamOptions.size})", maxLines = 1) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White
-                            )
-                        )
+                    if (showReloadRow) {
+                        IconButton(
+                            onClick = { resolveAll() },
+                            enabled = !isResolving,
+                            modifier = Modifier.padding(start = dimens.space8)
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = strings.reload)
+                        }
                     }
-                    items(groupTabs, key = { it.first }) { (groupLabel, count) ->
-                        val shortLabel = groupLabel.substringAfter(": ", groupLabel)
-                        FilterChip(
-                            selected = selectedGroupFilter == groupLabel,
-                            onClick = { selectedGroupFilter = if (selectedGroupFilter == groupLabel) null else groupLabel },
-                            label = { Text("$shortLabel ($count)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(
+                            start = if (showReloadRow) dimens.space4 else dimens.space16,
+                            end = dimens.space16,
+                            top = dimens.space6,
+                            bottom = dimens.space6
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(dimens.space8)
+                    ) {
+                        item(key = "all_sources") {
+                            FilterChip(
+                                selected = selectedGroupFilter == null,
+                                onClick = { selectedGroupFilter = null },
+                                label = { Text("${strings.allSources} (${streamOptions.size})", maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = Color.White
+                                )
                             )
-                        )
+                        }
+                        items(groupTabs, key = { it.first }) { (groupLabel, count) ->
+                            val shortLabel = groupLabel.substringAfter(": ", groupLabel)
+                            FilterChip(
+                                selected = selectedGroupFilter == groupLabel,
+                                onClick = { selectedGroupFilter = if (selectedGroupFilter == groupLabel) null else groupLabel },
+                                label = { Text("$shortLabel ($count)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
                     }
                 }
             }
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = dimens.space16, vertical = dimens.space10),
                 verticalArrangement = Arrangement.spacedBy(dimens.space10)
             ) {
@@ -436,6 +436,183 @@ fun StreamSelectionScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        val isWideLayout = maxWidth > maxHeight || maxWidth >= 600.dp
+        val backdropUrl = detail.backdropUrl ?: detail.posterUrl
+
+        if (isWideLayout) {
+            if (!backdropUrl.isNullOrBlank()) {
+                JkhxAsyncImage(
+                    url = backdropUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.78f),
+                                0.45f to Color.Black.copy(alpha = 0.60f),
+                                1.0f to Color.Black.copy(alpha = 0.72f)
+                            )
+                        )
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = dimens.space16, vertical = dimens.space10),
+                horizontalArrangement = Arrangement.spacedBy(dimens.space16)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(0.40f)
+                        .fillMaxHeight()
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.50f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .size(40.dp)
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 52.dp, end = dimens.space8, bottom = dimens.space8)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        JkhxLogoOrFallback(
+                            logoUrl = detail.logoUrl,
+                            contentDescription = detail.name,
+                            alignment = Alignment.CenterStart,
+                            modifier = Modifier
+                                .fillMaxWidth(0.88f)
+                                .heightIn(max = 72.dp),
+                            fallback = {
+                                Text(
+                                    text = detail.name,
+                                    fontSize = 22.sp,
+                                    lineHeight = 27.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "${server.serverName} • ${episode.name}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        val metaLine = buildList {
+                            detail.year?.takeIf { it > 0 }?.let { add(it.toString()) }
+                            detail.rating?.takeIf { it > 0.0 }?.let { add("★ ${(kotlin.math.round(it * 10.0) / 10.0)}") }
+                            detail.genres.take(2).forEach { if (it.isNotBlank()) add(it) }
+                        }.joinToString("  •  ")
+                        if (metaLine.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = metaLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.80f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        val synopsis = (episode.overview?.takeIf { it.isNotBlank() } ?: detail.description)?.trim()
+                        if (!synopsis.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = synopsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.72f),
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .weight(0.60f)
+                        .fillMaxHeight()
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        streamsListPanel(true)
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = dimens.space8, vertical = dimens.space6),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = detail.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${server.serverName} • ${episode.name}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = semantic.subText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = { resolveAll() }, enabled = !isResolving) {
+                        Icon(Icons.Default.Refresh, contentDescription = strings.reload)
+                    }
+                }
+
+                streamsListPanel(false)
             }
         }
     }
