@@ -90,6 +90,7 @@ fun MovieDetailContent(
     onPlayEpisode: (server: EpisodeServer, episodeIndex: Int, episode: EpisodeData, isDescending: Boolean) -> Unit,
     onMovieClick: ((providerId: String, slug: String) -> Unit)? = null,
     onSearchMovie: ((query: String) -> Unit)? = null,
+    onPersonClick: ((personId: Long?, personName: String, profileUrl: String?) -> Unit)? = null,
     actor1Movies: List<MovieItem>,
     actor1Name: String?,
     actor2Movies: List<MovieItem>,
@@ -327,15 +328,30 @@ fun MovieDetailContent(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Tên phim chính
-                Text(
-                    text = detail.name,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 30.sp
-                )
+                // Logo phim chính thức (ClearLogo) hoặc Tên phim chính
+                val detailLogoUrl = detail.logoUrl?.trim()?.takeIf { it.isNotBlank() }
+                var detailLogoFailed by remember(detail.slug, detailLogoUrl) { mutableStateOf(false) }
+                if (detailLogoUrl != null && !detailLogoFailed) {
+                    AsyncImage(
+                        model = detailLogoUrl,
+                        contentDescription = detail.name,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.Center,
+                        onError = { detailLogoFailed = true },
+                        modifier = Modifier
+                            .fillMaxWidth(0.76f)
+                            .heightIn(max = 72.dp)
+                    )
+                } else {
+                    Text(
+                        text = detail.name,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 30.sp
+                    )
+                }
 
                 // Tên gốc (nếu có)
                 if (!detail.originName.isNullOrBlank() && !detail.originName.equals(detail.name, ignoreCase = true)) {
@@ -725,7 +741,13 @@ fun MovieDetailContent(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .width(76.dp)
-                                    .clickable { onSearchMovie?.invoke(cast.name) }
+                                    .clickable {
+                                        if (onPersonClick != null) {
+                                            onPersonClick(cast.id, cast.name, cast.profileUrl)
+                                        } else {
+                                            onSearchMovie?.invoke(cast.name)
+                                        }
+                                    }
                             ) {
                                 Box(
                                     modifier = Modifier

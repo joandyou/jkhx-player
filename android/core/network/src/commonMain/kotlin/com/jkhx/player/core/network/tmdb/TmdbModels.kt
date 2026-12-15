@@ -191,3 +191,54 @@ data class TmdbCatalogDefinition(
     val type: String, // "movie", "series", "all"
     val icon: String
 )
+
+@Serializable
+data class TmdbPersonCreditItem(
+    val id: Long,
+    val title: String? = null,
+    val name: String? = null,
+    @SerialName("original_title")
+    val originalTitle: String? = null,
+    @SerialName("original_name")
+    val originalName: String? = null,
+    @SerialName("poster_path")
+    val posterPath: String? = null,
+    @SerialName("backdrop_path")
+    val backdropPath: String? = null,
+    @SerialName("release_date")
+    val releaseDate: String? = null,
+    @SerialName("first_air_date")
+    val firstAirDate: String? = null,
+    @SerialName("vote_average")
+    val voteAverage: Double? = null,
+    @SerialName("vote_count")
+    val voteCount: Int? = null,
+    val popularity: Double? = null,
+    val character: String? = null,
+    val job: String? = null,
+    @SerialName("media_type")
+    val mediaType: String? = null
+)
+
+@Serializable
+data class TmdbPersonCombinedCredits(
+    val cast: List<TmdbPersonCreditItem> = emptyList(),
+    val crew: List<TmdbPersonCreditItem> = emptyList()
+)
+
+@Serializable
+data class TmdbPersonDetailResponse(
+    val id: Long,
+    val name: String? = null,
+    val biography: String? = null,
+    val birthday: String? = null,
+    val deathday: String? = null,
+    @SerialName("place_of_birth")
+    val placeOfBirth: String? = null,
+    @SerialName("profile_path")
+    val profilePath: String? = null,
+    @SerialName("known_for_department")
+    val knownForDepartment: String? = null,
+    @SerialName("combined_credits")
+    val combinedCredits: TmdbPersonCombinedCredits? = null
+)

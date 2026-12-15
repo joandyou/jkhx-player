@@ -577,6 +577,35 @@ fun StreamSelectionScreen(
                 }
             }
         } else {
+            // --- BỐ CỤC DỌC (PORTRAIT) CÓ BACKDROP + CLEARLOGO + METADATA ĐỒNG BỘ ---
+            if (!backdropUrl.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(250.dp)
+                ) {
+                    JkhxAsyncImage(
+                        url = backdropUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.45f),
+                                        MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                                        MaterialTheme.colorScheme.background
+                                    )
+                                )
+                            )
+                    )
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -586,32 +615,84 @@ fun StreamSelectionScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = dimens.space8, vertical = dimens.space6),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = dimens.space12, vertical = dimens.space8),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.48f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.48f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        IconButton(onClick = { resolveAll() }, enabled = !isResolving) {
+                            Icon(Icons.Default.Refresh, contentDescription = strings.reload, tint = Color.White)
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = dimens.space16, vertical = dimens.space4)
+                ) {
+                    JkhxLogoOrFallback(
+                        logoUrl = detail.logoUrl,
+                        contentDescription = detail.name,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .fillMaxWidth(0.74f)
+                            .heightIn(max = 56.dp),
+                        fallback = {
+                            Text(
+                                text = detail.name,
+                                fontSize = 20.sp,
+                                lineHeight = 25.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "${server.serverName} • ${episode.name}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val metaLine = buildList {
+                        detail.year?.takeIf { it > 0 }?.let { add(it.toString()) }
+                        detail.rating?.takeIf { it > 0.0 }?.let { add("★ ${(kotlin.math.round(it * 10.0) / 10.0)}") }
+                        detail.genres.take(2).forEach { if (it.isNotBlank()) add(it) }
+                    }.joinToString("  •  ")
+                    if (metaLine.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = detail.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${server.serverName} • ${episode.name}",
+                            text = metaLine,
                             style = MaterialTheme.typography.bodySmall,
                             color = semantic.subText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(onClick = { resolveAll() }, enabled = !isResolving) {
-                        Icon(Icons.Default.Refresh, contentDescription = strings.reload)
-                    }
                 }
 
+                Spacer(modifier = Modifier.height(4.dp))
                 streamsListPanel(false)
             }
         }

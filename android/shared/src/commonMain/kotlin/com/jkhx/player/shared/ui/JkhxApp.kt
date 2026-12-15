@@ -46,6 +46,7 @@ import com.jkhx.player.shared.ui.screens.DetailScreen
 import com.jkhx.player.shared.ui.screens.HomeScreen
 import com.jkhx.player.shared.ui.screens.LibraryScreen
 import com.jkhx.player.shared.ui.screens.MovieListScreen
+import com.jkhx.player.shared.ui.screens.PersonDetailScreen
 import com.jkhx.player.shared.ui.screens.PlayerScreen
 import com.jkhx.player.shared.ui.screens.PluginsScreen
 import com.jkhx.player.shared.ui.screens.ReaderScreen
@@ -76,6 +77,12 @@ sealed interface AppRoute {
         val slug: String,
         val initialName: String,
         val initialThumb: String?
+    ) : AppRoute
+
+    data class PersonDetail(
+        val personId: Long?,
+        val personName: String,
+        val profileUrl: String?
     ) : AppRoute
 
     data class StreamSelection(
@@ -126,6 +133,7 @@ fun JkhxApp(
     }
 
     var currentTab by remember { mutableStateOf(JkhxTab.HOME) }
+    var pendingSearchQuery by remember { mutableStateOf<String?>(null) }
     val routeStack = remember { mutableStateListOf<AppRoute>() }
 
     fun pushRoute(route: AppRoute) {
@@ -188,6 +196,21 @@ fun JkhxApp(
                                 } else {
                                     pushRoute(AppRoute.StreamSelection(topRoute.providerId, detail, server, ep))
                                 }
+                            },
+                            onPersonClick = { personId, personName, profileUrl ->
+                                pushRoute(AppRoute.PersonDetail(personId, personName, profileUrl))
+                            }
+                        )
+                        is AppRoute.PersonDetail -> PersonDetailScreen(
+                            container = container,
+                            personId = topRoute.personId,
+                            personName = topRoute.personName,
+                            initialProfileUrl = topRoute.profileUrl,
+                            onBack = { popRoute() },
+                            onSearchQuery = { query ->
+                                pendingSearchQuery = query
+                                routeStack.clear()
+                                currentTab = JkhxTab.SEARCH
                             }
                         )
                         is AppRoute.StreamSelection -> StreamSelectionScreen(
@@ -278,7 +301,9 @@ fun JkhxApp(
                                 )
                                 JkhxTab.SEARCH -> SearchScreen(
                                     container = container,
-                                    onOpenDetail = ::openDetail
+                                    onOpenDetail = ::openDetail,
+                                    initialQuery = pendingSearchQuery,
+                                    onInitialQueryConsumed = { pendingSearchQuery = null }
                                 )
                                 JkhxTab.LIBRARY -> LibraryScreen(
                                     container = container,

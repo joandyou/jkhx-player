@@ -178,6 +178,20 @@ data class CastMember(
 )
 
 @Serializable
+data class PersonDetail(
+    val tmdbId: Long,
+    val name: String,
+    val profileUrl: String? = null,
+    val knownForDepartment: String? = null,
+    val biography: String? = null,
+    val birthday: String? = null,
+    val deathday: String? = null,
+    val placeOfBirth: String? = null,
+    val movieCredits: List<MovieItem> = emptyList(),
+    val tvCredits: List<MovieItem> = emptyList()
+)
+
+@Serializable
 data class MovieDetail(
     val slug: String,
     val name: String,

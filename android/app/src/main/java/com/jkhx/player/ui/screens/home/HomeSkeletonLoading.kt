@@ -81,19 +81,24 @@ fun HeroBannerSkeleton(
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val bannerHeight = when {
-        isTablet -> 460.dp
-        isLandscape -> (configuration.screenHeightDp.dp * 0.72f).coerceIn(360.dp, 480.dp)
-        else -> (configuration.screenWidthDp.dp * 1.68f).coerceIn(560.dp, 720.dp)
-    }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(bannerHeight)
-            .background(brush)
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val isLandscape = maxWidth >= 600.dp ||
+            maxWidth > configuration.screenHeightDp.dp ||
+            configuration.screenWidthDp > configuration.screenHeightDp ||
+            configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val bannerHeight = when {
+            isTablet -> 460.dp
+            isLandscape -> (configuration.screenHeightDp.dp * 0.72f).coerceIn(360.dp, 480.dp)
+            else -> (maxWidth * 1.68f).coerceIn(560.dp, 720.dp)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(bannerHeight)
+                .background(brush)
+        ) {
         // Lớp chuyển tiếp Gradient mờ dần từ thân ảnh xuống đáy màn hình
         Box(
             modifier = Modifier
@@ -246,6 +251,7 @@ fun HeroBannerSkeleton(
                     }
                 }
             }
+        }
         }
     }
 }

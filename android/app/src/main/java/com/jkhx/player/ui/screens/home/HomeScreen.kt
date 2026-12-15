@@ -1184,14 +1184,8 @@ fun HeroBannerSection(
     var isUserInteracting by remember { mutableStateOf(false) }
     var isHeroFocused by remember { mutableStateOf(false) }
 
-    // Chiều cao thích ứng cho bố cục Adaptive Cinema Showcase (Mobile dọc theo chuẩn tỉ lệ poster 2:3 của Nuvio)
+    // Chiều cao thích ứng cho bố cục Adaptive Cinema Showcase (dùng BoxWithConstraints bắt chuẩn cả Waydroid / Freeform / Tablet / Phone xoay ngang)
     val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val bannerHeight = when {
-        isTablet -> 460.dp
-        isLandscape -> (configuration.screenHeightDp.dp * 0.72f).coerceIn(360.dp, 480.dp)
-        else -> (configuration.screenWidthDp.dp * 1.68f).coerceIn(560.dp, 720.dp)
-    }
     val hasTmdbKey = com.jkhx.player.core.network.tmdb.TmdbConfig.hasApiKey()
 
     // Tự động cuộn dải Mini-Poster Thumbnail theo trang hiện tại
@@ -1213,23 +1207,34 @@ fun HeroBannerSection(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(bannerHeight)
-            .clipToBounds()
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    isUserInteracting = true
-                    try {
-                        waitForUpOrCancellation()
-                    } finally {
-                        isUserInteracting = false
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isLandscape = maxWidth >= 600.dp ||
+            maxWidth > configuration.screenHeightDp.dp ||
+            configuration.screenWidthDp > configuration.screenHeightDp ||
+            configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val bannerHeight = when {
+            isTablet -> 460.dp
+            isLandscape -> (configuration.screenHeightDp.dp * 0.72f).coerceIn(360.dp, 480.dp)
+            else -> (maxWidth * 1.68f).coerceIn(560.dp, 720.dp)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(bannerHeight)
+                .clipToBounds()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        isUserInteracting = true
+                        try {
+                            waitForUpOrCancellation()
+                        } finally {
+                            isUserInteracting = false
+                        }
                     }
                 }
-            }
-    ) {
+        ) {
         // --- 1. HorizontalPager hiển thị ảnh nền Backdrop mờ điện ảnh (hỗ trợ vuốt ngang toàn Banner) ---
         HorizontalPager(
             state = pagerState,
@@ -1554,6 +1559,7 @@ fun HeroBannerSection(
                     onFocused = { isHeroFocused = it }
                 )
             }
+        }
         }
     }
 }

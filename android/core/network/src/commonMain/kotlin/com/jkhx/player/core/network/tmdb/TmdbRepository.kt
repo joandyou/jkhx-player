@@ -3,6 +3,7 @@ package com.jkhx.player.core.network.tmdb
 import com.jkhx.player.core.model.CastMember
 import com.jkhx.player.core.model.MovieDetail
 import com.jkhx.player.core.model.MovieItem
+import com.jkhx.player.core.model.PersonDetail
 import com.jkhx.player.core.network.createPlatformHttpClient
 import com.jkhx.player.core.network.currentTimeMillis
 import com.jkhx.player.core.network.encodeUrlComponent
@@ -686,6 +687,111 @@ class TmdbRepository(
         } ?: return@withContext emptyList()
 
         getMoviesByPerson(personId, language)
+    }
+
+    suspend fun getPersonDetail(
+        personId: Long?,
+        personName: String,
+        language: String = TmdbConfig.getAppLanguage()
+    ): PersonDetail? = withContext(Dispatchers.IO) {
+        if (!TmdbConfig.hasApiKey()) return@withContext null
+
+        var resolvedId = personId?.takeIf { it > 0L }
+        if (resolvedId == null) {
+            val clean = personName.trim()
+            if (clean.isBlank()) return@withContext null
+            val searchBody = fetchTmdbApi("search/person", mapOf("query" to clean, "language" to language))
+                ?: return@withContext null
+            resolvedId = try {
+                val root = json.parseToJsonElement(searchBody).jsonObject
+                root["results"]?.jsonArray?.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (resolvedId == null || resolvedId <= 0L) return@withContext null
+
+        val primaryBody = fetchTmdbApi(
+            endpoint = "person/$resolvedId",
+            params = mapOf(
+                "language" to language,
+                "append_to_response" to "combined_credits"
+            )
+        ) ?: return@withContext null
+
+        val detail = try {
+            json.decodeFromString<TmdbPersonDetailResponse>(primaryBody)
+        } catch (_: Exception) {
+            return@withContext null
+        }
+
+        // Fallback tiểu sử tiếng Anh nếu tiếng Việt trên TMDB bị trống
+        var finalBio = detail.biography?.trim()?.takeIf { it.isNotBlank() }
+        if (finalBio == null && !language.startsWith("en", ignoreCase = true)) {
+            val enBody = fetchTmdbApi("person/$resolvedId", mapOf("language" to "en-US"))
+            if (enBody != null) {
+                finalBio = try {
+                    json.decodeFromString<TmdbPersonDetailResponse>(enBody).biography?.trim()?.takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+
+        val allCredits = (detail.combinedCredits?.cast.orEmpty() + detail.combinedCredits?.crew.orEmpty())
+            .filter { (it.title ?: it.name)?.isNotBlank() == true }
+
+        fun List<TmdbPersonCreditItem>.toMovieCredits(resolvedType: String): List<MovieItem> {
+            return this
+                .distinctBy { it.id }
+                .sortedWith(
+                    compareByDescending<TmdbPersonCreditItem> { !it.posterPath.isNullOrBlank() }
+                        .thenByDescending { it.popularity ?: 0.0 }
+                        .thenByDescending { it.voteCount ?: 0 }
+                )
+                .take(40)
+                .map { c ->
+                    val displayTitle = (c.title ?: c.name ?: "").trim()
+                    val origin = (c.originalTitle ?: c.originalName)?.trim()
+                    val dateStr = c.releaseDate ?: c.firstAirDate
+                    val year = dateStr?.take(4)?.toIntOrNull()
+                    val roleLabel = c.character?.trim()?.takeIf { it.isNotBlank() }
+                        ?: c.job?.trim()?.takeIf { it.isNotBlank() }
+                    MovieItem(
+                        slug = displayTitle,
+                        name = displayTitle,
+                        originName = origin,
+                        posterUrl = TmdbConfig.proxiedImageUrl(c.posterPath, "w342"),
+                        thumbUrl = TmdbConfig.proxiedImageUrl(c.backdropPath ?: c.posterPath, "w500"),
+                        year = year,
+                        type = resolvedType,
+                        rating = c.voteAverage?.takeIf { it > 0.0 },
+                        category = roleLabel,
+                        providerId = "tmdb",
+                        tmdbId = c.id.toString()
+                    )
+                }
+        }
+
+        val movies = allCredits
+            .filter { it.mediaType.equals("movie", ignoreCase = true) || (it.mediaType == null && !it.title.isNullOrBlank()) }
+            .toMovieCredits("single")
+        val tvShows = allCredits
+            .filter { it.mediaType.equals("tv", ignoreCase = true) || (it.mediaType == null && !it.name.isNullOrBlank() && it.title.isNullOrBlank()) }
+            .toMovieCredits("series")
+
+        PersonDetail(
+            tmdbId = detail.id,
+            name = detail.name?.trim()?.takeIf { it.isNotBlank() } ?: personName,
+            profileUrl = TmdbConfig.proxiedImageUrl(detail.profilePath, "w500"),
+            knownForDepartment = detail.knownForDepartment?.trim()?.takeIf { it.isNotBlank() },
+            biography = finalBio,
+            birthday = detail.birthday?.trim()?.takeIf { it.isNotBlank() },
+            deathday = detail.deathday?.trim()?.takeIf { it.isNotBlank() },
+            placeOfBirth = detail.placeOfBirth?.trim()?.takeIf { it.isNotBlank() },
+            movieCredits = movies,
+            tvCredits = tvShows
+        )
     }
 
     suspend fun getMoviesByGenre(

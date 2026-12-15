@@ -102,6 +102,8 @@ private data class DiscoverAddonEntry(
 fun SearchScreen(
     container: JkhxAppContainer,
     onOpenDetail: (providerId: String, slug: String, name: String, thumbUrl: String?) -> Unit,
+    initialQuery: String? = null,
+    onInitialQueryConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -187,6 +189,15 @@ fun SearchScreen(
                 JkhxLogger.warn("App", "Search error: ${err.message}")
             }
             isSearching = false
+        }
+    }
+
+    LaunchedEffect(initialQuery) {
+        val pending = initialQuery?.trim()
+        if (!pending.isNullOrBlank()) {
+            query = pending
+            executeSearch(targetQuery = pending, saveHistory = true)
+            onInitialQueryConsumed()
         }
     }
 

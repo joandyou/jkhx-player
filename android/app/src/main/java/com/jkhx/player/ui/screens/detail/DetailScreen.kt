@@ -114,6 +114,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onMovieClick: ((providerId: String, slug: String) -> Unit)? = null,
     onSearchMovie: ((query: String) -> Unit)? = null,
+    onPersonClick: ((personId: Long?, personName: String, profileUrl: String?) -> Unit)? = null,
     onPlayEpisode: (episode: EpisodeData) -> Unit
 ) {
     val context = LocalContext.current
@@ -511,6 +512,7 @@ fun DetailScreen(
                     },
                     onMovieClick = onMovieClick,
                     onSearchMovie = onSearchMovie,
+                    onPersonClick = onPersonClick,
                     actor1Movies = actor1Movies,
                     actor1Name = actor1Name,
                     actor2Movies = actor2Movies,
@@ -1076,7 +1078,15 @@ fun DetailScreen(
                                     items(castList.take(16)) { cast ->
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.width(72.dp)
+                                            modifier = Modifier
+                                                .width(72.dp)
+                                                .clickable {
+                                                    if (onPersonClick != null) {
+                                                        onPersonClick(cast.id, cast.name, cast.profileUrl)
+                                                    } else {
+                                                        onSearchMovie?.invoke(cast.name)
+                                                    }
+                                                }
                                         ) {
                                             Box(
                                                 modifier = Modifier

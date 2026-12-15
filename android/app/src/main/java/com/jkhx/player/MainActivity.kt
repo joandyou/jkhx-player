@@ -73,6 +73,7 @@ import com.jkhx.player.ui.screens.favorites.FavoritesScreen
 import com.jkhx.player.ui.screens.history.WatchHistoryScreen
 import com.jkhx.player.ui.screens.home.HomeScreen
 import com.jkhx.player.ui.screens.movielist.MovieListScreen
+import com.jkhx.player.ui.screens.person.PersonDetailScreen
 import com.jkhx.player.ui.screens.player.PlayerScreen
 import com.jkhx.player.ui.screens.reader.ReaderScreen
 import com.jkhx.player.ui.screens.local.LocalLibraryScreen
@@ -1007,6 +1008,12 @@ fun AppNavHost(
                         val encoded = URLEncoder.encode(query, "UTF-8")
                         navController.navigate("search?query=$encoded")
                     },
+                    onPersonClick = { personId, personName, profileUrl ->
+                        val safeId = personId ?: -1L
+                        val encodedName = URLEncoder.encode(personName, "UTF-8")
+                        val encodedPhoto = URLEncoder.encode(profileUrl ?: "", "UTF-8")
+                        navController.navigate("person/$safeId/$encodedName?profileUrl=$encodedPhoto")
+                    },
                     onPlayEpisode = { episode ->
                         ActiveEpisodeHolder.episode = episode
                         ActivePlayerSession.aggregatedStreams = emptyList()
@@ -1147,6 +1154,38 @@ fun AppNavHost(
                     providerId = providerId,
                     episode = episode,
                     onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = "person/{personId}/{personName}?profileUrl={profileUrl}",
+                arguments = listOf(
+                    navArgument("personId") { type = NavType.LongType },
+                    navArgument("personName") { type = NavType.StringType },
+                    navArgument("profileUrl") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                        nullable = true
+                    }
+                )
+            ) { entry ->
+                val rawId = entry.arguments?.getLong("personId") ?: -1L
+                val personId = rawId.takeIf { it > 0L }
+                val rawName = entry.arguments?.getString("personName") ?: ""
+                val personName = runCatching { URLDecoder.decode(rawName, "UTF-8") }.getOrDefault(rawName)
+                val rawPhoto = entry.arguments?.getString("profileUrl") ?: ""
+                val profileUrl = runCatching { URLDecoder.decode(rawPhoto, "UTF-8") }.getOrDefault(rawPhoto)
+                    .takeIf { it.isNotBlank() }
+
+                PersonDetailScreen(
+                    personId = personId,
+                    personName = personName,
+                    initialProfileUrl = profileUrl,
+                    onBack = { navController.popBackStack() },
+                    onSearchMovie = { query ->
+                        val encoded = URLEncoder.encode(query, "UTF-8")
+                        navController.navigate("search?query=$encoded")
+                    }
                 )
             }
         }

@@ -255,8 +255,6 @@ fun StreamSelectionScreen(
 
     val backdropUrl = movieDetail.backdropUrl ?: movieDetail.posterUrl
     val configuration = LocalConfiguration.current
-    val isWideLayout = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
-        configuration.screenWidthDp >= 600
 
     val streamsListPanel: @Composable ColumnScope.() -> Unit = {
         // Hàng lọc Chips (Filter row)
@@ -484,11 +482,15 @@ fun StreamSelectionScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val isWideLayout = maxWidth > maxHeight ||
+            maxWidth >= 600.dp ||
+            configuration.screenWidthDp > configuration.screenHeightDp ||
+            configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         if (isWideLayout) {
             // --- BỐ CỤC NGANG 2 CỘT CHUẨN NUVIO (40% Trái: Thông tin phim | 60% Phải: Tab Chip + Luồng phát) ---
             if (!backdropUrl.isNullOrBlank()) {
@@ -721,14 +723,29 @@ fun StreamSelectionScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 4.dp)
                 ) {
-                    Text(
-                        text = movieDetail.name,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    val portraitLogoUrl = movieDetail.logoUrl?.trim()?.takeIf { it.isNotBlank() }
+                    var portraitLogoFailed by remember(portraitLogoUrl) { mutableStateOf(false) }
+                    if (portraitLogoUrl != null && !portraitLogoFailed) {
+                        AsyncImage(
+                            model = portraitLogoUrl,
+                            contentDescription = movieDetail.name,
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.CenterStart,
+                            onError = { portraitLogoFailed = true },
+                            modifier = Modifier
+                                .fillMaxWidth(0.72f)
+                                .heightIn(max = 54.dp)
+                        )
+                    } else {
+                        Text(
+                            text = movieDetail.name,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

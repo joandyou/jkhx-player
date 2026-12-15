@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -83,6 +84,7 @@ fun DetailScreen(
     initialThumb: String?,
     onBack: () -> Unit,
     onSelectEpisode: (MovieDetail, EpisodeServer, EpisodeData) -> Unit,
+    onPersonClick: ((personId: Long?, personName: String, profileUrl: String?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -301,13 +303,23 @@ fun DetailScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(dimens.space4)
                             ) {
-                                Text(
-                                    text = d.name,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                com.jkhx.player.shared.ui.components.JkhxLogoOrFallback(
+                                    logoUrl = d.logoUrl,
+                                    contentDescription = d.name,
+                                    alignment = Alignment.CenterStart,
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.88f)
+                                        .heightIn(max = 56.dp),
+                                    fallback = {
+                                        Text(
+                                            text = d.name,
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 )
                                 d.originName?.takeIf { it.isNotBlank() }?.let {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = semantic.subText)
@@ -430,7 +442,12 @@ fun DetailScreen(
                             ) {
                                 items(d.castMembers.take(20)) { member ->
                                     Column(
-                                        modifier = Modifier.width(74.dp),
+                                        modifier = Modifier
+                                            .width(74.dp)
+                                            .clip(ShapeTokens.Card)
+                                            .clickable {
+                                                onPersonClick?.invoke(member.id, member.name, member.profileUrl)
+                                            },
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
