@@ -66,6 +66,7 @@ import com.jkhx.player.core.model.EpisodeStream
 import com.jkhx.player.core.model.MovieDetail
 import com.jkhx.player.core.model.MovieItem
 import com.jkhx.player.settings.DeviceDisplayMode
+import com.jkhx.player.ui.components.WelcomeSplashOverlay
 import com.jkhx.player.ui.components.navbar.JellyFloatingBottomBar
 import com.jkhx.player.ui.components.navbar.JellyNavItem
 import com.jkhx.player.ui.screens.detail.DetailScreen
@@ -153,7 +154,10 @@ class MainActivity : ComponentActivity() {
                     LocalDisplayMode provides displayMode,
                     LocalPipMode provides _isInPipMode.value
                 ) {
-                    MainAppNavigation(displayMode = displayMode)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MainAppNavigation(displayMode = displayMode)
+                        WelcomeSplashOverlay()
+                    }
                 }
             }
         }

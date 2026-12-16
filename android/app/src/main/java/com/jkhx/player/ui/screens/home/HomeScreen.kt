@@ -42,6 +42,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -146,6 +149,11 @@ fun HomeScreen(
     val menuItems = remember { mutableStateListOf<MenuItem>() }
     var expandedMenuIndex by remember { mutableStateOf<Int?>(null) }
     var isLoading by remember { mutableStateOf(false) }
+    var isPullRefreshing by remember { mutableStateOf(false) }
+    val pullToRefreshState = rememberPullToRefreshState()
+    LaunchedEffect(isLoading) {
+        if (!isLoading) isPullRefreshing = false
+    }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var selectedMenuIndex by remember { mutableStateOf(0) }
 
@@ -553,12 +561,38 @@ fun HomeScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { _ ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            // --- LỚP 1: NỘI DUNG CUỘN (TỪ ĐỈNH MÀN HÌNH LIỀN MẠCH VỚI HERO BANNER) ---
+            val rootViewportHeight = maxHeight
+            val topOverlayPaddingDp = with(LocalDensity.current) { topOverlayHeightPx.toDp() }
+            // --- LỚP 1: NỘI DUNG CUỘN (TỪ ĐỈNH MÀN HÌNH LIỀN MẠCH VỚI HERO BANNER) + PULL-TO-REFRESH ---
+            PullToRefreshBox(
+                isRefreshing = isPullRefreshing,
+                onRefresh = {
+                    if (enabledPlugins.isNotEmpty() && !isLoading) {
+                        isPullRefreshing = true
+                        val activeProviderId = selectedProviderId
+                            ?: enabledPlugins.firstOrNull()?.manifest?.id
+                        loadProviderFeed(activeProviderId, forceRefresh = true)
+                    }
+                },
+                state = pullToRefreshState,
+                modifier = Modifier.fillMaxSize(),
+                indicator = {
+                    PullToRefreshDefaults.Indicator(
+                        state = pullToRefreshState,
+                        isRefreshing = isPullRefreshing,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = topOverlayPaddingDp)
+                    )
+                }
+            ) {
             if (enabledPlugins.isEmpty()) {
                 Column(
                     modifier = Modifier
@@ -668,6 +702,7 @@ fun HomeScreen(
                         item(key = "hero_banner") {
                             HeroBannerSection(
                                 movies = heroMovies,
+                                viewportHeight = rootViewportHeight,
                                 onMovieClick = { movie ->
                                     onMovieClick(movie.providerId ?: selectedProviderId ?: "", movie.slug)
                                 }
@@ -801,6 +836,7 @@ fun HomeScreen(
                     }
                 }
             }
+            } // End PullToRefreshBox
 
             // --- LỚP 2: FLOATING TRANSPARENT TOPBAR (ĐÈ LÊN TRÊN LIỀN MẠCH NHƯ APP VAX) ---
             Column(
@@ -1169,7 +1205,8 @@ fun HomeScreen(
 @Composable
 fun HeroBannerSection(
     movies: List<MovieItem>,
-    onMovieClick: (MovieItem) -> Unit
+    onMovieClick: (MovieItem) -> Unit,
+    viewportHeight: androidx.compose.ui.unit.Dp? = null
 ) {
     if (movies.isEmpty()) return
 
@@ -1208,13 +1245,13 @@ fun HeroBannerSection(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isLandscape = maxWidth >= 600.dp ||
-            maxWidth > configuration.screenHeightDp.dp ||
-            configuration.screenWidthDp > configuration.screenHeightDp ||
+        val effectiveViewportHeight = viewportHeight ?: configuration.screenHeightDp.dp
+        val isLandscape = maxWidth > effectiveViewportHeight ||
+            maxWidth >= 600.dp ||
             configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val isCompactLandscape = isLandscape && effectiveViewportHeight < 460.dp
         val bannerHeight = when {
-            isTablet -> 460.dp
-            isLandscape -> (configuration.screenHeightDp.dp * 0.72f).coerceIn(360.dp, 480.dp)
+            isTablet || isLandscape -> (effectiveViewportHeight * 0.82f).coerceIn(250.dp, 760.dp)
             else -> (maxWidth * 1.68f).coerceIn(560.dp, 720.dp)
         }
 
@@ -1344,8 +1381,12 @@ fun HeroBannerSection(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(
-                    top = if (isTablet) 88.dp else 94.dp,
-                    bottom = if (!isTablet && !isLandscape) 12.dp else 8.dp
+                    top = when {
+                        isCompactLandscape -> 70.dp
+                        isTablet -> 88.dp
+                        else -> 94.dp
+                    },
+                    bottom = if (!isTablet && !isLandscape) 12.dp else 6.dp
                 ),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -1503,7 +1544,7 @@ fun HeroBannerSection(
                         shape = RoundedCornerShape(if (isTablet) 16.dp else 14.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
                         modifier = Modifier
-                            .fillMaxHeight(0.88f)
+                            .height((bannerHeight * 0.54f).coerceIn(130.dp, 340.dp))
                             .aspectRatio(2f / 3f)
                             .border(
                                 width = 1.5.dp,

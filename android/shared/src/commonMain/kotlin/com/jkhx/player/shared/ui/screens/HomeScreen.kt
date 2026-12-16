@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +108,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     container: JkhxAppContainer,
@@ -138,6 +141,10 @@ fun HomeScreen(
     val listState = rememberLazyListState()
 
     var isLoading by remember { mutableStateOf(false) }
+    var isPullRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(isLoading) {
+        if (!isLoading) isPullRefreshing = false
+    }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showSourceSelector by remember { mutableStateOf(false) }
     var showAllContinueWatching by remember { mutableStateOf(false) }
@@ -502,6 +509,18 @@ fun HomeScreen(
             }
         }
 
+        PullToRefreshBox(
+            isRefreshing = isPullRefreshing,
+            onRefresh = {
+                if (availableProviders.isNotEmpty() && !isLoading) {
+                    isPullRefreshing = true
+                    loadHomeFeed(forceRefresh = true)
+                }
+            },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -609,6 +628,7 @@ fun HomeScreen(
                 }
             }
         }
+        } // End PullToRefreshBox
     }
 
     SharedProviderSelectorModal(
@@ -712,126 +732,191 @@ private fun HeroBannerCarousel(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(dimens.heroHeightMobile)
-            .padding(horizontal = dimens.space16)
-            .clip(ShapeTokens.BannerCard)
-    ) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize()
-        ) { page ->
-            val item = items[page]
-            val imageUrl = item.posterUrl?.takeIf { it.isNotBlank() } ?: item.thumbUrl
-            val isActive = page == pagerState.currentPage
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isWideHero = maxWidth >= 600.dp
+        val heroHeight = if (isWideHero) {
+            (maxWidth * 0.44f).coerceIn(320.dp, 540.dp)
+        } else {
+            dimens.heroHeightMobile
+        }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable { onItemClick(item) }
-            ) {
-                JkhxAsyncImage(
-                    url = imageUrl,
-                    contentDescription = item.name,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            if (isActive) {
-                                scaleX = kenBurnsScale
-                                scaleY = kenBurnsScale
-                            }
-                        }
-                )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heroHeight)
+                .padding(horizontal = if (isWideHero) 0.dp else dimens.space16)
+                .clip(if (isWideHero) RoundedCornerShape(0.dp) else ShapeTokens.BannerCard)
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val item = items[page]
+                val backdropUrl = if (isWideHero) {
+                    item.thumbUrl?.takeIf { it.isNotBlank() } ?: item.posterUrl
+                } else {
+                    item.posterUrl?.takeIf { it.isNotBlank() } ?: item.thumbUrl
+                }
+                val posterUrl = item.posterUrl?.takeIf { it.isNotBlank() } ?: item.thumbUrl
+                val isActive = page == pagerState.currentPage
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, semantic.heroOverlayBottom.copy(alpha = 0.92f))
-                            )
-                        )
-                )
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = dimens.space16, end = dimens.space16, bottom = dimens.space20),
-                    verticalArrangement = Arrangement.spacedBy(dimens.space6)
+                        .clickable { onItemClick(item) }
                 ) {
+                    JkhxAsyncImage(
+                        url = backdropUrl,
+                        contentDescription = item.name,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (isActive) {
+                                    scaleX = kenBurnsScale
+                                    scaleY = kenBurnsScale
+                                }
+                            }
+                    )
+                    if (isWideHero) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0.0f to Color.Black.copy(alpha = 0.85f),
+                                        0.48f to Color.Black.copy(alpha = 0.52f),
+                                        0.76f to Color.Black.copy(alpha = 0.14f),
+                                        1.0f to Color.Transparent
+                                    )
+                                )
+                        )
+                    }
                     Box(
                         modifier = Modifier
-                            .clip(ShapeTokens.Badge)
-                            .background(semantic.badgeRed)
-                            .padding(horizontal = dimens.space8, vertical = dimens.space2)
-                    ) {
-                        Text(
-                            text = strings.heroPreviewBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
-                    }
-                    JkhxLogoOrFallback(
-                        logoUrl = item.logoUrl,
-                        contentDescription = item.name,
-                        alignment = Alignment.CenterStart,
-                        modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .heightIn(max = 64.dp),
-                        fallback = {
-                            Text(
-                                text = item.name,
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, semantic.heroOverlayBottom.copy(alpha = 0.94f))
+                                )
                             )
-                        }
                     )
-                    val sub = listOfNotNull(item.originName, item.episodeCurrent, item.year?.toString())
-                        .filter { it.isNotBlank() }
-                        .joinToString(" • ")
-                    if (sub.isNotBlank()) {
-                        Text(
-                            text = sub,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = semantic.subText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Button(
-                        onClick = { onItemClick(item) },
-                        shape = ShapeTokens.Button
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(
+                                start = if (isWideHero) dimens.space24 else dimens.space16,
+                                end = if (isWideHero) dimens.space24 else dimens.space16,
+                                bottom = dimens.space20
+                            ),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(dimens.space20)
                     ) {
-                        Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(dimens.space6))
-                        Text(strings.viewInfo)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(dimens.space6)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(ShapeTokens.Badge)
+                                    .background(semantic.badgeRed)
+                                    .padding(horizontal = dimens.space8, vertical = dimens.space2)
+                            ) {
+                                Text(
+                                    text = strings.heroPreviewBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White
+                                )
+                            }
+                            JkhxLogoOrFallback(
+                                logoUrl = item.logoUrl,
+                                contentDescription = item.name,
+                                alignment = Alignment.CenterStart,
+                                modifier = Modifier
+                                    .fillMaxWidth(if (isWideHero) 0.65f else 0.75f)
+                                    .heightIn(max = if (isWideHero) 72.dp else 64.dp),
+                                fallback = {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.headlineLarge,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                            val sub = listOfNotNull(item.originName, item.episodeCurrent, item.year?.toString())
+                                .filter { it.isNotBlank() }
+                                .joinToString(" • ")
+                            if (sub.isNotBlank()) {
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = semantic.subText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (isWideHero && !item.overview.isNullOrBlank()) {
+                                Text(
+                                    text = item.overview!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth(0.82f)
+                                )
+                            }
+                            Button(
+                                onClick = { onItemClick(item) },
+                                shape = ShapeTokens.Button
+                            ) {
+                                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(dimens.space6))
+                                Text(strings.viewInfo)
+                            }
+                        }
+
+                        if (isWideHero && !posterUrl.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .height((heroHeight * 0.62f).coerceIn(180.dp, 310.dp))
+                                    .aspectRatio(2f / 3f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            ) {
+                                JkhxAsyncImage(
+                                    url = posterUrl,
+                                    contentDescription = item.name,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        if (items.size > 1) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(dimens.space16),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(items.size) { index ->
-                    val selected = index == pagerState.currentPage
-                    Box(
-                        modifier = Modifier
-                            .height(6.dp)
-                            .width(if (selected) 18.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else Color.White.copy(alpha = 0.42f)
-                            )
-                    )
+            if (items.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(dimens.space16),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(items.size) { index ->
+                        val selected = index == pagerState.currentPage
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(if (selected) 18.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else Color.White.copy(alpha = 0.42f)
+                                )
+                        )
+                    }
                 }
             }
         }

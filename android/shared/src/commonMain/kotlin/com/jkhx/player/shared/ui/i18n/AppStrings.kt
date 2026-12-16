@@ -280,7 +280,8 @@ data class AppStrings(
     val quickCategoriesTitle: String,
     val resumeDialogTitle: String,
     val resumeFromPosition: String,
-    val startFromBeginning: String
+    val startFromBeginning: String,
+    val welcomeTagline: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -533,7 +534,8 @@ val VietnameseStrings = AppStrings(
     quickCategoriesTitle = "Bạn đang quan tâm gì?",
     resumeDialogTitle = "Tiếp tục xem?",
     resumeFromPosition = "Xem tiếp từ",
-    startFromBeginning = "Xem lại từ đầu"
+    startFromBeginning = "Xem lại từ đầu",
+    welcomeTagline = "Trải nghiệm giải trí điện ảnh không giới hạn"
 )
 
 val EnglishStrings = AppStrings(
@@ -786,7 +788,8 @@ val EnglishStrings = AppStrings(
     quickCategoriesTitle = "What are you interested in?",
     resumeDialogTitle = "Continue Watching?",
     resumeFromPosition = "Resume from",
-    startFromBeginning = "Start over"
+    startFromBeginning = "Start over",
+    welcomeTagline = "Cinematic streaming without limits"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

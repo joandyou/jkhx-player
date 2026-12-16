@@ -1,9 +1,11 @@
 package com.jkhx.player.shared.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -257,129 +262,266 @@ fun DetailScreen(
                 contentPadding = PaddingValues(bottom = dimens.space24),
                 verticalArrangement = Arrangement.spacedBy(dimens.space14)
             ) {
-                // Hero / Poster Header
+                // Hero Detail Showcase đồng bộ HeroBanner (cả Ngang & Dọc: Backdrop + Card Poster 2:3 + ClearLogo + Thông tin + Nút Xem Phim)
                 item {
                     val backdrop = d.backdropUrl?.takeIf { it.isNotBlank() }
                         ?: d.posterUrl?.takeIf { it.isNotBlank() }
                         ?: d.thumbUrl
                         ?: initialThumb
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp)
-                    ) {
-                        JkhxAsyncImage(
-                            url = backdrop,
-                            contentDescription = d.name,
-                            modifier = Modifier.fillMaxSize(),
-                            referer = referer
-                        )
+                    val posterUrl = d.posterUrl?.takeIf { it.isNotBlank() }
+                        ?: d.thumbUrl?.takeIf { it.isNotBlank() }
+                        ?: initialThumb
+                    val firstEp = currentServer?.episodes?.firstOrNull()
+                    val ctaIcon = if (isReadingContent || d.type == "comic" || d.type == "novel") {
+                        Icons.Default.MenuBook
+                    } else {
+                        Icons.Default.PlayArrow
+                    }
+                    val ctaLabel = if (isReadingContent || d.type == "comic" || d.type == "novel") {
+                        strings.readNow
+                    } else {
+                        strings.watchNow
+                    }
+                    val meta = listOfNotNull(
+                        d.year?.takeIf { it > 0 }?.toString(),
+                        d.quality?.takeIf { it.isNotBlank() },
+                        d.currentEpisode?.takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val isWide = maxWidth >= 600.dp
+                        val heroHeight = if (isWide) {
+                            (maxWidth * 0.42f).coerceIn(320.dp, 500.dp)
+                        } else {
+                            (maxWidth * 1.38f).coerceIn(440.dp, 560.dp)
+                        }
+
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, MaterialTheme.colorScheme.background)
-                                    )
-                                )
-                        )
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(horizontal = dimens.space16, vertical = dimens.space8),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(dimens.space12)
+                                .fillMaxWidth()
+                                .height(heroHeight)
                         ) {
                             JkhxAsyncImage(
-                                url = d.posterUrl ?: d.thumbUrl ?: initialThumb,
+                                url = backdrop,
                                 contentDescription = d.name,
-                                referer = referer,
-                                modifier = Modifier
-                                    .width(90.dp)
-                                    .aspectRatio(2f / 3f)
-                                    .clip(ShapeTokens.Card)
+                                modifier = Modifier.fillMaxSize(),
+                                referer = referer
                             )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(dimens.space4)
-                            ) {
-                                com.jkhx.player.shared.ui.components.JkhxLogoOrFallback(
-                                    logoUrl = d.logoUrl,
-                                    contentDescription = d.name,
-                                    alignment = Alignment.CenterStart,
+                            if (isWide) {
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(0.88f)
-                                        .heightIn(max = 56.dp),
-                                    fallback = {
-                                        Text(
-                                            text = d.name,
-                                            style = MaterialTheme.typography.headlineSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                0.0f to Color.Black.copy(alpha = 0.85f),
+                                                0.48f to Color.Black.copy(alpha = 0.54f),
+                                                0.76f to Color.Black.copy(alpha = 0.16f),
+                                                1.0f to Color.Transparent
+                                            )
                                         )
-                                    }
                                 )
-                                d.originName?.takeIf { it.isNotBlank() }?.let {
-                                    Text(it, style = MaterialTheme.typography.bodySmall, color = semantic.subText)
-                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color.Black.copy(alpha = 0.35f),
+                                            0.50f to MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+                                            1.0f to MaterialTheme.colorScheme.background
+                                        )
+                                    )
+                            )
+
+                            if (isWide) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(dimens.space8)
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(start = dimens.space24, end = dimens.space24, top = dimens.space20, bottom = dimens.space16),
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(dimens.space20)
                                 ) {
-                                    d.rating?.takeIf { it > 0.0 }?.let { r ->
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Star, contentDescription = null, tint = semantic.ratingStar, modifier = Modifier.size(14.dp))
-                                            Spacer(modifier = Modifier.width(2.dp))
-                                            Text(
-                                                ((r * 10).toInt() / 10.0).toString(),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = semantic.ratingStar
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(dimens.space6)
+                                    ) {
+                                        com.jkhx.player.shared.ui.components.JkhxLogoOrFallback(
+                                            logoUrl = d.logoUrl,
+                                            contentDescription = d.name,
+                                            alignment = Alignment.CenterStart,
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.66f)
+                                                .heightIn(max = 72.dp),
+                                            fallback = {
+                                                Text(
+                                                    text = d.name,
+                                                    style = MaterialTheme.typography.headlineMedium,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = Color.White,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        )
+                                        d.originName?.takeIf { it.isNotBlank() && !it.equals(d.name, ignoreCase = true) }?.let {
+                                            Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.78f))
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(dimens.space8)
+                                        ) {
+                                            d.rating?.takeIf { it > 0.0 }?.let { r ->
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Default.Star, contentDescription = null, tint = semantic.ratingStar, modifier = Modifier.size(14.dp))
+                                                    Spacer(modifier = Modifier.width(2.dp))
+                                                    Text(
+                                                        ((r * 10).toInt() / 10.0).toString(),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = semantic.ratingStar
+                                                    )
+                                                }
+                                            }
+                                            if (meta.isNotBlank()) {
+                                                Text(meta, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.82f))
+                                            }
+                                        }
+                                        if (currentServer != null && firstEp != null) {
+                                            Spacer(modifier = Modifier.height(dimens.space6))
+                                            Button(
+                                                onClick = { onSelectEpisode(d, currentServer, firstEp) },
+                                                shape = RoundedCornerShape(24.dp),
+                                                modifier = Modifier
+                                                    .widthIn(min = 180.dp, max = 250.dp)
+                                                    .height(dimens.buttonHeightMedium)
+                                            ) {
+                                                Icon(imageVector = ctaIcon, contentDescription = null)
+                                                Spacer(modifier = Modifier.width(dimens.space8))
+                                                Text(ctaLabel, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+
+                                    if (!posterUrl.isNullOrBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .height((heroHeight * 0.62f).coerceIn(180.dp, 300.dp))
+                                                .aspectRatio(2f / 3f)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                        ) {
+                                            JkhxAsyncImage(
+                                                url = posterUrl,
+                                                contentDescription = d.name,
+                                                referer = referer,
+                                                modifier = Modifier.fillMaxSize()
                                             )
                                         }
                                     }
-                                    val meta = listOfNotNull(
-                                        d.year?.takeIf { it > 0 }?.toString(),
-                                        d.quality?.takeIf { it.isNotBlank() },
-                                        d.currentEpisode?.takeIf { it.isNotBlank() }
-                                    ).joinToString(" • ")
-                                    if (meta.isNotBlank()) {
-                                        Text(meta, style = MaterialTheme.typography.labelMedium, color = semantic.subText)
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = dimens.space16, vertical = dimens.space12),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (!posterUrl.isNullOrBlank()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxHeight(0.86f)
+                                                    .aspectRatio(2f / 3f)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                            ) {
+                                                JkhxAsyncImage(
+                                                    url = posterUrl,
+                                                    contentDescription = d.name,
+                                                    referer = referer,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(dimens.space10))
+
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(dimens.space4)
+                                    ) {
+                                        com.jkhx.player.shared.ui.components.JkhxLogoOrFallback(
+                                            logoUrl = d.logoUrl,
+                                            contentDescription = d.name,
+                                            alignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.76f)
+                                                .heightIn(max = 60.dp),
+                                            fallback = {
+                                                Text(
+                                                    text = d.name,
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = Color.White,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        )
+                                        d.originName?.takeIf { it.isNotBlank() && !it.equals(d.name, ignoreCase = true) }?.let {
+                                            Text(
+                                                text = it,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.78f),
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(dimens.space8)
+                                        ) {
+                                            d.rating?.takeIf { it > 0.0 }?.let { r ->
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Default.Star, contentDescription = null, tint = semantic.ratingStar, modifier = Modifier.size(14.dp))
+                                                    Spacer(modifier = Modifier.width(2.dp))
+                                                    Text(
+                                                        ((r * 10).toInt() / 10.0).toString(),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = semantic.ratingStar
+                                                    )
+                                                }
+                                            }
+                                            if (meta.isNotBlank()) {
+                                                Text(meta, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.82f))
+                                            }
+                                        }
+                                        if (currentServer != null && firstEp != null) {
+                                            Spacer(modifier = Modifier.height(dimens.space8))
+                                            Button(
+                                                onClick = { onSelectEpisode(d, currentServer, firstEp) },
+                                                shape = RoundedCornerShape(24.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(dimens.buttonHeightMedium)
+                                            ) {
+                                                Icon(imageVector = ctaIcon, contentDescription = null)
+                                                Spacer(modifier = Modifier.width(dimens.space8))
+                                                Text(ctaLabel, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-
-                // Primary CTA
-                currentServer?.episodes?.firstOrNull()?.let { firstEp ->
-                    item {
-                        Button(
-                            onClick = { onSelectEpisode(d, currentServer, firstEp) },
-                            shape = ShapeTokens.Button,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = dimens.space16)
-                                .height(dimens.buttonHeightMedium)
-                        ) {
-                            Icon(
-                                imageVector = if (isReadingContent || d.type == "comic" || d.type == "novel") {
-                                    Icons.Default.MenuBook
-                                } else {
-                                    Icons.Default.PlayArrow
-                                },
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(dimens.space8))
-                            Text(
-                                if (isReadingContent || d.type == "comic" || d.type == "novel") {
-                                    strings.readNow
-                                } else {
-                                    strings.watchNow
-                                }
-                            )
                         }
                     }
                 }

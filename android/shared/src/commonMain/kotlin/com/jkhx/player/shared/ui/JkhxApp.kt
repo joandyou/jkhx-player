@@ -35,6 +35,7 @@ import com.jkhx.player.core.model.EpisodeServer
 import com.jkhx.player.core.model.EpisodeStream
 import com.jkhx.player.core.model.MovieDetail
 import com.jkhx.player.shared.app.JkhxAppContainer
+import com.jkhx.player.shared.ui.components.SharedWelcomeOverlay
 import com.jkhx.player.shared.ui.components.glass.FloatingGlassBottomBar
 import com.jkhx.player.shared.ui.components.glass.LocalGlassUiEnabled
 import com.jkhx.player.shared.ui.i18n.AppLanguage
@@ -159,6 +160,7 @@ fun JkhxApp(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background
             ) {
+                Box(modifier = Modifier.fillMaxSize()) {
                 val topRoute = routeStack.lastOrNull()
                 if (topRoute != null) {
                     when (topRoute) {
@@ -360,6 +362,8 @@ fun JkhxApp(
                             )
                         }
                     }
+                }
+                SharedWelcomeOverlay()
                 }
             }
         }

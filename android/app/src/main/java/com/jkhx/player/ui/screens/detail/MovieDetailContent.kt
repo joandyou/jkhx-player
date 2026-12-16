@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
@@ -226,328 +227,502 @@ fun MovieDetailContent(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 48.dp)
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val viewportWidth = maxWidth
+        val viewportHeight = maxHeight
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 48.dp)
+        ) {
         // =========================================================================
-        // 1. CINEMA HERO HEADER (Backdrop Ambilight Glow + Title + Breadcrumbs)
+        // =========================================================================
+        // 1-3. HERO DETAIL SHOWCASE ĐỒNG BỘ HEROBANNER (CẢ NGANG & DỌC: BACKDROP + POSTER CARD 2:3 + THÔNG TIN + NÚT XEM PHIM)
         // =========================================================================
         item(key = "movie_hero") {
+            val configuration = LocalConfiguration.current
+            val backdropUrl = detail.backdropUrl?.takeIf { it.isNotBlank() } ?: detail.posterUrl
+            val posterUrl = detail.posterUrl?.takeIf { it.isNotBlank() } ?: detail.backdropUrl
+            val detailLogoUrl = detail.logoUrl?.trim()?.takeIf { it.isNotBlank() }
+            var detailLogoFailed by remember(detail.slug, detailLogoUrl) { mutableStateOf(false) }
+
+            val isResume = resumeEpisode != null
+            val playText = if (isResume) {
+                val pos = watchHistory?.positionMs ?: 0L
+                val dur = watchHistory?.durationMs ?: 0L
+                val percent = if (dur > 0L) ((pos.toFloat() / dur.toFloat()) * 100).toInt().coerceIn(0, 100) else 0
+
+                if (isSeries) {
+                    val sNum = resumeEpisode!!.season ?: 1
+                    val epNum = resumeEpisode.number ?: 1
+                    if (percent in 1..99) {
+                        stringResource(R.string.detail_resume_episode, "M$sNum T$epNum ($percent%)")
+                    } else {
+                        stringResource(R.string.detail_resume_episode, "M$sNum T$epNum")
+                    }
+                } else {
+                    if (percent in 1..99) {
+                        stringResource(R.string.player_resume_continue, "$percent%")
+                    } else if (pos > 0L) {
+                        stringResource(R.string.player_resume_continue, formatTime(pos))
+                    } else {
+                        stringResource(R.string.home_continue_watching)
+                    }
+                }
+            } else {
+                stringResource(R.string.detail_watch_short)
+            }
+
+            val onPlayClick: () -> Unit = {
+                val targetEp = primaryEpisode ?: allEpisodes.firstOrNull()
+                if (targetEp != null) {
+                    val epIdx = allEpisodes.indexOf(targetEp).coerceAtLeast(0)
+                    onPlayEpisode(currentServer, epIdx, targetEp, isEpisodeSortDescending)
+                }
+            }
+
+            val onShareClick: () -> Unit = {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, detail.name)
+                    putExtra(Intent.EXTRA_TEXT, "${detail.name} - ${detail.originName ?: ""}")
+                }
+                context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.detail_share_stream_link)))
+            }
+
+            val isWide = viewportWidth > viewportHeight ||
+                viewportWidth >= 600.dp ||
+                configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val isCompactLandscape = isWide && viewportHeight < 460.dp
+            val heroHeight = if (isWide) {
+                (viewportHeight * 0.78f).coerceIn(250.dp, 680.dp)
+            } else {
+                (viewportWidth * 1.48f).coerceIn(500.dp, 640.dp)
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(320.dp)
-                    .graphicsLayer()
+                    .height(heroHeight)
                     .clipToBounds()
             ) {
-                val glowUrl = detail.backdropUrl ?: detail.posterUrl
-                // Lớp 1: Ambient Glow tỏa mờ phía sau
-                AsyncImage(
-                    model = remember(glowUrl) {
-                        ImageRequest.Builder(context)
-                            .data(glowUrl)
-                            .size(240, 360)
-                            .crossfade(false)
-                            .allowHardware(true)
-                            .build()
-                    },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .scale(1.4f)
-                        .blur(50.dp)
-                )
-
-                // Lớp 2: Radial gradient tăng cường hào quang rực rỡ
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                    Color(0xFF7B1FA2).copy(alpha = 0.15f),
-                                    Color.Transparent
-                                ),
-                                radius = 800f
-                            )
+                    // 1. Nền Backdrop full-bleed
+                    if (!backdropUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = remember(backdropUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(backdropUrl)
+                                    .size(1280)
+                                    .crossfade(true)
+                                    .allowHardware(true)
+                                    .build()
+                            },
+                            contentDescription = detail.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
-                )
+                    }
 
-                // Lớp 3: Backdrop chính sắc nét
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 14.dp, end = 14.dp, top = 52.dp, bottom = 12.dp)
-                ) {
-                    AsyncImage(
-                        model = glowUrl,
-                        contentDescription = detail.name,
-                        contentScale = ContentScale.Crop,
+                    // 2. Lớp phủ Gradient đỉnh bảo vệ nút Back
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.35f), Color.Transparent)
-                                ),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                    )
-                }
-
-                // Lớp 4: Gradient chuyển tiếp vào màu nền đen tổng thể
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    Color(0x33000000),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
-                                    MaterialTheme.colorScheme.background
+                            .fillMaxWidth()
+                            .height(100.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color(0xB3000000),
+                                    0.6f to Color(0x44000000),
+                                    1.0f to Color.Transparent
                                 )
                             )
+                    )
+
+                    // 3. Lớp phủ Gradient ngang kiểu Nuvio bảo vệ chữ bên trái ở chế độ ngang
+                    if (isWide) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0.0f to Color(0xE0000000),
+                                        0.48f to Color(0x94000000),
+                                        0.76f to Color(0x26000000),
+                                        1.0f to Color.Transparent
+                                    )
+                                )
                         )
-                )
-            }
-        }
+                    }
 
-        // =========================================================================
-        // 2. TIÊU ĐỀ PHIM & THỂ LOẠI (BREADCRUMB NUVIO)
-        // =========================================================================
-        item(key = "movie_title_section") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Logo phim chính thức (ClearLogo) hoặc Tên phim chính
-                val detailLogoUrl = detail.logoUrl?.trim()?.takeIf { it.isNotBlank() }
-                var detailLogoFailed by remember(detail.slug, detailLogoUrl) { mutableStateOf(false) }
-                if (detailLogoUrl != null && !detailLogoFailed) {
-                    AsyncImage(
-                        model = detailLogoUrl,
-                        contentDescription = detail.name,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.Center,
-                        onError = { detailLogoFailed = true },
+                    // 4. Lớp phủ Gradient đáy chuyển mượt vào màu nền tổng thể
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.76f)
-                            .heightIn(max = 72.dp)
+                            .fillMaxWidth()
+                            .height(heroHeight * 0.62f)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.42f to MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                                    0.80f to MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                                    1.0f to MaterialTheme.colorScheme.background
+                                )
+                            )
                     )
-                } else {
-                    Text(
-                        text = detail.name,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 30.sp
-                    )
-                }
 
-                // Tên gốc (nếu có)
-                if (!detail.originName.isNullOrBlank() && !detail.originName.equals(detail.name, ignoreCase = true)) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = detail.originName!!,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center
-                    )
-                }
+                    if (isWide) {
+                        // --- CHẾ ĐỘ NGANG: 2 CỘT ĐỒNG BỘ HEROBANNER (TRÁI: THÔNG TIN + NÚT XEM PHIM | PHẢI: CARD POSTER 2:3 NHỎ) ---
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(
+                                    start = if (isCompactLandscape) 20.dp else 28.dp,
+                                    end = if (isCompactLandscape) 20.dp else 28.dp,
+                                    top = if (isCompactLandscape) 42.dp else 56.dp,
+                                    bottom = if (isCompactLandscape) 10.dp else 18.dp
+                                ),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompactLandscape) 16.dp else 24.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.Bottom,
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                if (detailLogoUrl != null && !detailLogoFailed) {
+                                    AsyncImage(
+                                        model = detailLogoUrl,
+                                        contentDescription = detail.name,
+                                        contentScale = ContentScale.Fit,
+                                        alignment = Alignment.CenterStart,
+                                        onError = { detailLogoFailed = true },
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.65f)
+                                            .heightIn(max = if (isCompactLandscape) 54.dp else 78.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = detail.name,
+                                        fontSize = if (isCompactLandscape) 22.sp else 28.sp,
+                                        lineHeight = if (isCompactLandscape) 27.sp else 34.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.White,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-                // Tagline phim (nếu có)
-                if (!detail.tagline.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "“${detail.tagline}”",
-                        fontSize = 12.5.sp,
-                        fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                        textAlign = TextAlign.Center
-                    )
-                }
+                                if (!detail.originName.isNullOrBlank() &&
+                                    !detail.originName.equals(detail.name, ignoreCase = true) &&
+                                    (detailLogoUrl == null || detailLogoFailed)
+                                ) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = detail.originName!!,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-                // Thể loại dạng Breadcrumbs (Nuvio style: Phim Bí Ẩn • Phim Chính Kịch • Sci-Fi)
-                if (detail.genres.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = detail.genres.take(4).joinToString(" • "),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+                                if (!detail.tagline.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "“${detail.tagline}”",
+                                        fontSize = 12.5.sp,
+                                        fontStyle = FontStyle.Italic,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.95f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-        // =========================================================================
-        // 3. NÚT PLAY CHÍNH (PRIMARY CTA PILL) & CỤM NÚT ACTION TRÒN (NUVIO STYLE)
-        // =========================================================================
-        item(key = "movie_cta_buttons") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // 1. Nút Xem Ngay / Xem Tiếp (Lớn bo tròn dạng Pill nổi bật)
-                val isResume = resumeEpisode != null
-                val playText = if (isResume) {
-                    val pos = watchHistory?.positionMs ?: 0L
-                    val dur = watchHistory?.durationMs ?: 0L
-                    val percent = if (dur > 0L) ((pos.toFloat() / dur.toFloat()) * 100).toInt().coerceIn(0, 100) else 0
+                                if (detail.genres.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = detail.genres.take(4).joinToString("  •  "),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White.copy(alpha = 0.86f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-                    if (isSeries) {
-                        val sNum = resumeEpisode!!.season ?: 1
-                        val epNum = resumeEpisode.number ?: 1
-                        if (percent in 1..99) {
-                            stringResource(R.string.detail_resume_episode, "M$sNum T$epNum ($percent%)")
-                        } else {
-                            stringResource(R.string.detail_resume_episode, "M$sNum T$epNum")
+                                Spacer(modifier = Modifier.height(if (isCompactLandscape) 10.dp else 14.dp))
+
+                                // Hàng nút Xem ngay gọn đẹp + 3 nút chức năng tròn ngay cùng hàng
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Button(
+                                        onClick = onPlayClick,
+                                        enabled = primaryEpisode != null || allEpisodes.isNotEmpty(),
+                                        shape = RoundedCornerShape(24.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .widthIn(min = 160.dp, max = 260.dp)
+                                            .height(if (isCompactLandscape) 42.dp else 46.dp)
+                                            .tvFocusableItem(cornerRadius = 24.dp, focusedScale = 1.04f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PlayArrow,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = playText,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    DetailActionCircleButton(
+                                        icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        contentDescription = stringResource(R.string.detail_btn_favorite),
+                                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
+                                        onClick = onToggleFavorite
+                                    )
+                                    DetailActionCircleButton(
+                                        icon = Icons.Default.Refresh,
+                                        contentDescription = stringResource(R.string.streams_reload),
+                                        tint = if (isRefreshing) MaterialTheme.colorScheme.primary else Color.White,
+                                        iconRotation = rotationAngle,
+                                        onClick = onRefreshSources
+                                    )
+                                    DetailActionCircleButton(
+                                        icon = Icons.Default.Share,
+                                        contentDescription = stringResource(R.string.detail_share_stream_link),
+                                        tint = Color.White,
+                                        onClick = onShareClick
+                                    )
+                                }
+                            }
+
+                            // Card Poster 2:3 nhỏ sắc nét bên phải đồng bộ HeroBanner
+                            if (!posterUrl.isNullOrBlank()) {
+                                Card(
+                                    shape = RoundedCornerShape(14.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
+                                    modifier = Modifier
+                                        .height((heroHeight * 0.56f).coerceIn(135.dp, 310.dp))
+                                        .aspectRatio(2f / 3f)
+                                        .border(
+                                            width = 1.5.dp,
+                                            brush = Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.55f),
+                                                    Color.White.copy(alpha = 0.15f)
+                                                )
+                                            ),
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                ) {
+                                    AsyncImage(
+                                        model = remember(posterUrl) {
+                                            ImageRequest.Builder(context)
+                                                .data(posterUrl)
+                                                .size(500, 750)
+                                                .crossfade(true)
+                                                .allowHardware(true)
+                                                .build()
+                                        },
+                                        contentDescription = detail.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
                         }
                     } else {
-                        // Phim lẻ: Hiển thị "Xem tiếp (45%)" hoặc "Xem tiếp (12:34)"
-                        if (percent in 1..99) {
-                            stringResource(R.string.player_resume_continue, "$percent%")
-                        } else if (pos > 0L) {
-                            stringResource(R.string.player_resume_continue, formatTime(pos))
-                        } else {
-                            stringResource(R.string.home_continue_watching)
-                        }
-                    }
-                } else {
-                    stringResource(R.string.detail_watch_short)
-                }
-
-                Button(
-                    onClick = {
-                        val targetEp = primaryEpisode ?: allEpisodes.firstOrNull()
-                        if (targetEp != null) {
-                            val epIdx = allEpisodes.indexOf(targetEp).coerceAtLeast(0)
-                            onPlayEpisode(currentServer, epIdx, targetEp, isEpisodeSortDescending)
-                        }
-                    },
-                    enabled = primaryEpisode != null || allEpisodes.isNotEmpty(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .tvFocusableItem(cornerRadius = 24.dp, focusedScale = 1.03f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = playText,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // 2. Hàng nút chức năng tròn (Quick Action Circular Buttons)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Nút Yêu thích (Favorite)
-                    Surface(
-                        onClick = onToggleFavorite,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                        modifier = Modifier
-                            .size(44.dp)
-                            .tvFocusableItem(cornerRadius = 22.dp, focusedScale = 1.08f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = stringResource(R.string.detail_btn_favorite),
-                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    // Nút Tải lại / quét nguồn (Refresh)
-                    Surface(
-                        onClick = onRefreshSources,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                        modifier = Modifier
-                            .size(44.dp)
-                            .tvFocusableItem(cornerRadius = 22.dp, focusedScale = 1.08f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.streams_reload),
-                                tint = if (isRefreshing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        // --- CHẾ ĐỘ DỌC: ĐỒNG BỘ HEROBANNER DỌC (CARD POSTER 2:3 TRÊN + THÔNG TIN + NÚT XEM PHIM DƯỚI) ---
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .size(20.dp)
-                                    .rotate(rotationAngle)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    // Nút Chia sẻ (Share)
-                    Surface(
-                        onClick = {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, detail.name)
-                                putExtra(Intent.EXTRA_TEXT, "${detail.name} - ${detail.originName ?: ""}")
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (!posterUrl.isNullOrBlank()) {
+                                    Card(
+                                        shape = RoundedCornerShape(14.dp),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
+                                        modifier = Modifier
+                                            .fillMaxHeight(0.88f)
+                                            .aspectRatio(2f / 3f)
+                                            .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                    ) {
+                                        AsyncImage(
+                                            model = remember(posterUrl) {
+                                                ImageRequest.Builder(context)
+                                                    .data(posterUrl)
+                                                    .size(500, 750)
+                                                    .crossfade(true)
+                                                    .allowHardware(true)
+                                                    .build()
+                                            },
+                                            contentDescription = detail.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                }
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.detail_share_stream_link)))
-                        },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                        modifier = Modifier
-                            .size(44.dp)
-                            .tvFocusableItem(cornerRadius = 22.dp, focusedScale = 1.08f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = stringResource(R.string.detail_share_stream_link),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                if (detailLogoUrl != null && !detailLogoFailed) {
+                                    AsyncImage(
+                                        model = detailLogoUrl,
+                                        contentDescription = detail.name,
+                                        contentScale = ContentScale.Fit,
+                                        alignment = Alignment.Center,
+                                        onError = { detailLogoFailed = true },
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.76f)
+                                            .heightIn(max = 64.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = detail.name,
+                                        fontSize = 23.sp,
+                                        lineHeight = 28.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.White,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                if (!detail.originName.isNullOrBlank() &&
+                                    !detail.originName.equals(detail.name, ignoreCase = true)
+                                ) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = detail.originName!!,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                if (!detail.tagline.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = "“${detail.tagline}”",
+                                        fontSize = 12.sp,
+                                        fontStyle = FontStyle.Italic,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                if (detail.genres.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    Text(
+                                        text = detail.genres.take(4).joinToString(" • "),
+                                        fontSize = 12.sp,
+                                        color = Color.White.copy(alpha = 0.82f),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                // Nút Xem phim + 3 nút hành động gọn cùng 1 hàng hoặc căn giữa đẹp
+                                Button(
+                                    onClick = onPlayClick,
+                                    enabled = primaryEpisode != null || allEpisodes.isNotEmpty(),
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(46.dp)
+                                        .tvFocusableItem(cornerRadius = 24.dp, focusedScale = 1.03f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = playText,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    DetailActionCircleButton(
+                                        icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        contentDescription = stringResource(R.string.detail_btn_favorite),
+                                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
+                                        onClick = onToggleFavorite
+                                    )
+                                    DetailActionCircleButton(
+                                        icon = Icons.Default.Refresh,
+                                        contentDescription = stringResource(R.string.streams_reload),
+                                        tint = if (isRefreshing) MaterialTheme.colorScheme.primary else Color.White,
+                                        iconRotation = rotationAngle,
+                                        onClick = onRefreshSources
+                                    )
+                                    DetailActionCircleButton(
+                                        icon = Icons.Default.Share,
+                                        contentDescription = stringResource(R.string.detail_share_stream_link),
+                                        tint = Color.White,
+                                        onClick = onShareClick
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
         }
 
         // =========================================================================
@@ -1148,6 +1323,7 @@ fun MovieDetailContent(
                 )
             }
         }
+        }
     }
 }
 
@@ -1484,3 +1660,33 @@ private fun MovieSectionRow(
     }
 }
 
+
+@Composable
+private fun DetailActionCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color,
+    iconRotation: Float = 0f,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+        modifier = Modifier
+            .size(44.dp)
+            .tvFocusableItem(cornerRadius = 22.dp, focusedScale = 1.08f)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(iconRotation)
+            )
+        }
+    }
+}

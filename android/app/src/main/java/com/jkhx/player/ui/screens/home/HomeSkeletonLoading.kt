@@ -78,18 +78,18 @@ fun SkeletonBlock(
 fun HeroBannerSkeleton(
     brush: Brush,
     isTablet: Boolean,
+    viewportHeight: Dp? = null,
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val isLandscape = maxWidth >= 600.dp ||
-            maxWidth > configuration.screenHeightDp.dp ||
-            configuration.screenWidthDp > configuration.screenHeightDp ||
+        val effectiveViewportHeight = viewportHeight ?: configuration.screenHeightDp.dp
+        val isLandscape = maxWidth > effectiveViewportHeight ||
+            maxWidth >= 600.dp ||
             configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val bannerHeight = when {
-            isTablet -> 460.dp
-            isLandscape -> (configuration.screenHeightDp.dp * 0.72f).coerceIn(360.dp, 480.dp)
+            isTablet || isLandscape -> (effectiveViewportHeight * 0.82f).coerceIn(250.dp, 760.dp)
             else -> (maxWidth * 1.68f).coerceIn(560.dp, 720.dp)
         }
 
@@ -216,10 +216,10 @@ fun HeroBannerSkeleton(
                         }
                     }
 
-                    // Cột Phải: Card Poster 2:3 lớn căn giữa
+                    // Cột Phải: Card Poster 2:3 lớn cân đối theo chiều cao HeroBanner
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight(0.95f)
+                            .height((bannerHeight * 0.54f).coerceIn(130.dp, 340.dp))
                             .aspectRatio(2f / 3f)
                             .clip(RoundedCornerShape(if (isTablet) 16.dp else 14.dp))
                             .background(brush)
@@ -389,24 +389,27 @@ fun HomeSkeletonLoading(
     isTablet: Boolean = false
 ) {
     val brush = rememberSkeletonPulseBrush()
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 100.dp)
-    ) {
-        item(key = "skeleton_hero") {
-            HeroBannerSkeleton(brush = brush, isTablet = isTablet)
-        }
-        item(key = "skeleton_categories") {
-            QuickCategoriesSkeleton(brush = brush, isTablet = isTablet)
-        }
-        item(key = "skeleton_row_1") {
-            MovieRowSkeleton(brush = brush, titleWidth = 160.dp, isTablet = isTablet)
-        }
-        item(key = "skeleton_row_2") {
-            MovieRowSkeleton(brush = brush, titleWidth = 140.dp, isTablet = isTablet)
-        }
-        item(key = "skeleton_row_3") {
-            MovieRowSkeleton(brush = brush, titleWidth = 180.dp, isTablet = isTablet)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val viewportHeight = maxHeight
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 100.dp)
+        ) {
+            item(key = "skeleton_hero") {
+                HeroBannerSkeleton(brush = brush, isTablet = isTablet, viewportHeight = viewportHeight)
+            }
+            item(key = "skeleton_categories") {
+                QuickCategoriesSkeleton(brush = brush, isTablet = isTablet)
+            }
+            item(key = "skeleton_row_1") {
+                MovieRowSkeleton(brush = brush, titleWidth = 160.dp, isTablet = isTablet)
+            }
+            item(key = "skeleton_row_2") {
+                MovieRowSkeleton(brush = brush, titleWidth = 140.dp, isTablet = isTablet)
+            }
+            item(key = "skeleton_row_3") {
+                MovieRowSkeleton(brush = brush, titleWidth = 180.dp, isTablet = isTablet)
+            }
         }
     }
 }

@@ -977,4 +977,5 @@
     <string name="person_not_found">Không tìm thấy thông tin chi tiết cho diễn viên này.</string>
     <string name="person_search_movies_btn">Tìm phim của %1$s</string>
     <string name="person_loading">Đang tải thông tin diễn viên…</string>
+    <string name="welcome_tagline">Trải nghiệm giải trí điện ảnh không giới hạn</string>
 </resources>

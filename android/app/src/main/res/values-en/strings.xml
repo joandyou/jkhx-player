@@ -977,4 +977,5 @@
     <string name="person_not_found">Could not find detailed profile for this person.</string>
     <string name="person_search_movies_btn">Search titles with %1$s</string>
     <string name="person_loading">Loading actor profile…</string>
+    <string name="welcome_tagline">Cinematic streaming without limits</string>
 </resources>
