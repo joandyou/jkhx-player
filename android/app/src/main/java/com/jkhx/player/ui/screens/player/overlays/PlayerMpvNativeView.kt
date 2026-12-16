@@ -173,6 +173,7 @@ fun MpvStreamSyncEffect(
         val loadStartTime = System.currentTimeMillis()
         var hasReportedError = false
         var consecutiveIdleCount = 0
+        var p2pRetryAttempts = 0
         while (true) {
             mpvView.consumePendingSeekIfReady()
             val pos = if (!isDraggingOrSeeking()) mpvView.currentPositionMs() else -1L
@@ -183,16 +184,30 @@ fun MpvStreamSyncEffect(
 
             if (dur > 0L || pos > 0L) {
                 consecutiveIdleCount = 0
+                p2pRetryAttempts = 0
             } else if (!hasReportedError && resolvedStream != null) {
                 val elapsed = System.currentTimeMillis() - loadStartTime
-                val isTorrent = resolvedStream.torrentInfoHash != null
+                val isTorrent = com.jkhx.player.ui.screens.player.isTorrentP2pStream(resolvedStream)
                 if (elapsed > 2_500L && mpvView.hasLoadFailedNow()) {
                     consecutiveIdleCount++
                 } else {
                     consecutiveIdleCount = 0
                 }
-                val timeoutMs = if (isTorrent) 35_000L else 12_000L
-                if (consecutiveIdleCount >= 4 || elapsed > timeoutMs) {
+                val timeoutMs = if (isTorrent) 300_000L else 12_000L
+                if (isTorrent && consecutiveIdleCount >= 4 && p2pRetryAttempts < 30 && elapsed < timeoutMs) {
+                    p2pRetryAttempts++
+                    consecutiveIdleCount = 0
+                    val backoffMs = com.jkhx.player.ui.screens.player.computeP2pRetryDelayMs(p2pRetryAttempts, isTorrent = true)
+                    delay(backoffMs)
+                    mpvView.loadMedia(
+                        url = resolvedStream.url,
+                        headers = resolvedStream.headers ?: emptyMap(),
+                        startPositionMs = pendingStartMs,
+                        proxyUrl = buildProxyUrlForMpv(settingsManager),
+                        forceReload = true
+                    )
+                    mpvView.setPlaybackSpeed(currentSpeed)
+                } else if ((!isTorrent && consecutiveIdleCount >= 4) || elapsed > timeoutMs || (isTorrent && p2pRetryAttempts >= 30)) {
                     hasReportedError = true
                     onMpvLoadError("MPV không thể kết nối luồng phát")
                 }

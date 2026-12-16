@@ -483,6 +483,48 @@ fun computeP2pInitialProgress(downloadedBytes: Long, targetBytes: Long = 15L * 1
     return (downloadedBytes.toFloat() / targetBytes.toFloat()).coerceIn(0.05f, 0.95f)
 }
 
+/**
+ * Nhận diện đồng nhất mọi luồng Torrent P2P đi qua TorrServer hoặc Stremio Streaming Server.
+ */
+fun isTorrentP2pStream(
+    stream: com.jkhx.player.core.model.EpisodeStream?,
+    activeUnifiedStream: com.jkhx.player.ui.screens.stream.UnifiedStreamItem? = null
+): Boolean {
+    if (!stream?.torrentInfoHash.isNullOrBlank() || !activeUnifiedStream?.torrentInfoHash.isNullOrBlank()) {
+        return true
+    }
+    if (!stream?.stremioServerUrl.isNullOrBlank() || !activeUnifiedStream?.stremioServerUrl.isNullOrBlank()) {
+        return true
+    }
+    if (stream?.type.equals("torrent", ignoreCase = true)) return true
+    val lowerUrl = stream?.url?.lowercase().orEmpty()
+    return lowerUrl.contains(":11470") ||
+        lowerUrl.contains("/stream?link=") ||
+        lowerUrl.contains("torrserver") ||
+        lowerUrl.startsWith("magnet:")
+}
+
+/**
+ * Tính độ trễ reconnect tăng dần (backoff) cho luồng P2P để không cắt ngang kết nối preload
+ * của TorrServer / Stremio-Server và kéo dài thời gian chịu đựng khi torrent ít peer.
+ */
+fun computeP2pRetryDelayMs(attempt: Int, isTorrent: Boolean): Long {
+    if (!isTorrent) return ((attempt + 1) * 1000L).coerceAtMost(5_000L)
+    return when {
+        attempt <= 3 -> 4_000L
+        attempt <= 8 -> 6_000L
+        attempt <= 15 -> 8_000L
+        else -> 10_000L
+    }
+}
+
+/**
+ * Tránh spam Toast mỗi vài giây trên luồng P2P (lớp phủ buffering đã hiển thị thông số tải thực tế).
+ */
+fun shouldShowP2pRetryToast(attempt: Int, isTorrent: Boolean): Boolean {
+    return if (isTorrent) attempt == 1 || attempt % 5 == 0 else true
+}
+
 fun computeHttpBufferOverlayState(
     context: android.content.Context,
     exoPlayerManager: com.jkhx.player.core.player.ExoPlayerManager,

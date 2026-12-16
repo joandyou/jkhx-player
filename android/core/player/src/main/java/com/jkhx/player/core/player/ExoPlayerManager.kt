@@ -116,7 +116,7 @@ class ExoPlayerManager(
                     okhttp3.Dns.SYSTEM.lookup(hostname).sortedBy { it is java.net.Inet6Address }
             })
             .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
+            .readTimeout(180, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
@@ -439,6 +439,7 @@ class ExoPlayerManager(
         val isTorrentStream = stream.torrentInfoHash != null ||
             stream.stremioServerUrl != null ||
             stream.url.contains(":11470") ||
+            stream.url.contains("/stream?link=", ignoreCase = true) ||
             stream.type.equals("torrent", ignoreCase = true)
 
         isTorrentCuesDisabled = isTorrentStream && !enableCuesSeek
@@ -491,7 +492,7 @@ class ExoPlayerManager(
 
         val mediaSourceFactory: MediaSource.Factory = DefaultMediaSourceFactory(context, extractorsFactory)
             .setDataSourceFactory(upstreamDataSourceFactory)
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(3))
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(if (isTorrentStream) 8 else 3))
 
         currentMediaSourceFactory = mediaSourceFactory
 

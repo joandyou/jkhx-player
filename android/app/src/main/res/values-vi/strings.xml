@@ -978,4 +978,6 @@
     <string name="person_search_movies_btn">Tìm phim của %1$s</string>
     <string name="person_loading">Đang tải thông tin diễn viên…</string>
     <string name="welcome_tagline">Trải nghiệm giải trí điện ảnh không giới hạn</string>
+    <string name="player_p2p_reconnecting">Đang kết nối luồng P2P (lần %1$d/%2$d)... Vui lòng đợi</string>
+    <string name="player_server_buffering_retry">Máy chủ đang nạp bộ đệm (lần %1$d/%2$d)... Vui lòng đợi</string>
 </resources>

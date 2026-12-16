@@ -161,6 +161,8 @@ fun PlayerScreen(
     var isLandscapeMode by remember { mutableStateOf(true) }
     var hudLabel by remember { mutableStateOf<String?>(null) }
     var torrentStats by remember { mutableStateOf<StremioTorrentStats?>(null) }
+    var p2pAutoRetryCount by remember(activeStream.id) { mutableStateOf(0) }
+    var lastP2pDownloaded by remember(activeStream.id) { mutableStateOf(0L) }
 
     // AI Subtitles & Voiceover state
     var activeCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
@@ -492,8 +494,39 @@ fun PlayerScreen(
             }
             if (stats != null) {
                 torrentStats = stats
+                if (stats.downloaded > lastP2pDownloaded) {
+                    lastP2pDownloaded = stats.downloaded
+                    if (p2pAutoRetryCount > 0) p2pAutoRetryCount = (p2pAutoRetryCount - 2).coerceAtLeast(0)
+                }
             }
             delay(1_500L)
+        }
+    }
+
+    LaunchedEffect(playbackState.isPlaying, playbackState.positionMs) {
+        if (playbackState.isPlaying || playbackState.positionMs > 0L) {
+            p2pAutoRetryCount = 0
+        }
+    }
+
+    LaunchedEffect(playbackState.errorMessage, activeStream.id, useWebView) {
+        val stream = activeStream.stream
+        val isTorrentStream = !stream.torrentInfoHash.isNullOrBlank() ||
+            !stream.stremioServerUrl.isNullOrBlank() ||
+            stream.type.equals("torrent", ignoreCase = true) ||
+            stream.url.contains(":11470") ||
+            stream.url.contains("/stream?link=", ignoreCase = true)
+        if (!useWebView && isTorrentStream && playbackState.errorMessage != null && p2pAutoRetryCount < 60) {
+            p2pAutoRetryCount++
+            val backoffMs = when {
+                p2pAutoRetryCount <= 3 -> 4_000L
+                p2pAutoRetryCount <= 8 -> 6_000L
+                p2pAutoRetryCount <= 15 -> 8_000L
+                else -> 10_000L
+            }
+            playbackState = playbackState.copy(errorMessage = null, isBuffering = true)
+            delay(backoffMs)
+            retryToken++
         }
     }
 

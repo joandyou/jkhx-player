@@ -978,4 +978,6 @@
     <string name="person_search_movies_btn">Search titles with %1$s</string>
     <string name="person_loading">Loading actor profile…</string>
     <string name="welcome_tagline">Cinematic streaming without limits</string>
+    <string name="player_p2p_reconnecting">Connecting P2P stream (attempt %1$d/%2$d)... Please wait</string>
+    <string name="player_server_buffering_retry">Server buffering (attempt %1$d/%2$d)... Please wait</string>
 </resources>

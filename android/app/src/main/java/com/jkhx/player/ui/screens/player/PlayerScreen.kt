@@ -260,6 +260,8 @@ fun PlayerScreen(
     var sliderDragRatio by remember { mutableFloatStateOf(0f) }
     var isSeeking by remember { mutableStateOf(false) }
     var exoPlayerRetryCount by remember { mutableIntStateOf(0) }
+    var exoPlayerRetryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var lastP2pDownloadedBytes by remember { mutableLongStateOf(0L) }
     var hasReaggregatedAddonStream by remember(currentEpisode.id) { mutableStateOf(false) }
     var downloadSpeedText by remember { mutableStateOf("0 KB/s") }
     var bufferedStatsText by remember { mutableStateOf("") }
@@ -1319,7 +1321,7 @@ fun PlayerScreen(
                     Toast.makeText(context, context.getString(R.string.player_fallback_mpv_toast), Toast.LENGTH_LONG).show()
                     return
                 }
-                val isTorrent = resolvedStream?.torrentInfoHash != null || activeUnifiedStream?.torrentInfoHash != null
+                val isTorrent = isTorrentP2pStream(resolvedStream, activeUnifiedStream)
                 if (!hasReaggregatedAddonStream && activeProviderId.startsWith("stremio_") && !isTorrent && isCustomStreamActive) {
                     hasReaggregatedAddonStream = true
                     ActivePlayerSession.customStream = null
@@ -1327,18 +1329,21 @@ fun PlayerScreen(
                     reloadStreamTrigger++
                     return
                 }
-                val maxRetries = if (isDecoderError) 0 else if (isTorrent) 25 else 5
+                val maxRetries = if (isDecoderError) 0 else if (isTorrent) 60 else 5
                 if (exoPlayerRetryCount < maxRetries) {
                     exoPlayerRetryCount++
-                    val retryDelayMs = if (isTorrent) 3500L else (exoPlayerRetryCount + 1) * 1000L
+                    val retryDelayMs = computeP2pRetryDelayMs(exoPlayerRetryCount, isTorrent)
                     println("[PlayerScreen] Đang thử phục hồi ExoPlayer (lần $exoPlayerRetryCount/$maxRetries sau ${retryDelayMs}ms)...")
-                    coroutineScope.launch {
-                        val retryMsg = if (isTorrent) {
-                            "Đang kết nối luồng P2P (lần $exoPlayerRetryCount/$maxRetries)... Vui lòng đợi"
-                        } else {
-                            "Máy chủ đang nạp bộ đệm (lần $exoPlayerRetryCount/$maxRetries)... Vui lòng đợi"
+                    exoPlayerRetryJob?.cancel()
+                    exoPlayerRetryJob = coroutineScope.launch {
+                        if (shouldShowP2pRetryToast(exoPlayerRetryCount, isTorrent)) {
+                            val retryMsg = context.getString(
+                                if (isTorrent) R.string.player_p2p_reconnecting else R.string.player_server_buffering_retry,
+                                exoPlayerRetryCount,
+                                maxRetries
+                            )
+                            Toast.makeText(context, retryMsg, Toast.LENGTH_SHORT).show()
                         }
-                        Toast.makeText(context, retryMsg, Toast.LENGTH_SHORT).show()
                         delay(retryDelayMs)
                         val currentPos = exoPlayerManager.player.currentPosition.coerceAtLeast(0L)
                         exoPlayerManager.player.seekTo(currentPos)
@@ -1393,6 +1398,10 @@ fun PlayerScreen(
                         stremioClient.fetchTorrentStats(stremioServer, torrentHash)
                     }
                     if (p2pStats != null) {
+                        if (p2pStats.downloaded > lastP2pDownloadedBytes) {
+                            lastP2pDownloadedBytes = p2pStats.downloaded
+                            if (exoPlayerRetryCount > 0) exoPlayerRetryCount = (exoPlayerRetryCount - 2).coerceAtLeast(0)
+                        }
                         downloadSpeedText = p2pStats.downloadSpeedFormatted
                         val initProg = computeP2pInitialProgress(p2pStats.downloaded)
                         bufferProgress = if (!isPlaybackStartedEffective) initProg else p2pStats.streamProgress.toFloat().coerceIn(0f, 1f)
@@ -1869,7 +1878,7 @@ fun PlayerScreen(
                 }
 
                 withContext(Dispatchers.Main) {
-                    exoPlayerRetryCount = 0; hasInitialSubSelected = false; hasAutoAppliedInitialSub = false
+                    exoPlayerRetryCount = 0; exoPlayerRetryJob?.cancel(); lastP2pDownloadedBytes = 0L; hasInitialSubSelected = false; hasAutoAppliedInitialSub = false
                     activeOnlineSubId = null; isSubtitleDisabled = false; currentSubCues = emptyList(); currentSubOffsetMs = 0L
                     customSubtitleTracks.clear(); subtitleCuesMap.clear(); stremioAddonSubsMap.clear()
                     mpvPendingStartMs = startPos
