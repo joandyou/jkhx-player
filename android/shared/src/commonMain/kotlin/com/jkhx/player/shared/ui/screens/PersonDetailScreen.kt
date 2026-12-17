@@ -127,109 +127,122 @@ fun PersonDetailScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         val isWide = maxWidth > maxHeight || maxWidth >= 600.dp
+        val heroHeight = if (isWide) {
+            (maxWidth * 0.40f).coerceIn(280.dp, 440.dp)
+        } else {
+            (maxWidth * 1.15f).coerceIn(400.dp, 500.dp)
+        }
+        val heroBackdrop = personDetail?.featuredBackdropUrl?.takeIf { it.isNotBlank() } ?: displayPhoto
+        val hasFeaturedBackdrop = !personDetail?.featuredBackdropUrl.isNullOrBlank()
         val columns = when {
             maxWidth >= 900.dp -> 5
             maxWidth >= 600.dp -> 4
             else -> 3
         }
 
-        if (!displayPhoto.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(260.dp)
-            ) {
-                JkhxAsyncImage(
-                    url = displayPhoto,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(0.28f)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.40f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.84f),
-                                    MaterialTheme.colorScheme.background
-                                )
-                            )
-                        )
-                )
-            }
-        }
-
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .navigationBarsPadding(),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            item(key = "top_bar") {
-                Row(
+            item(key = "person_hero_showcase") {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = dimens.space12, vertical = dimens.space8),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .height(heroHeight)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.48f),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
-                        }
+                    if (!heroBackdrop.isNullOrBlank()) {
+                        JkhxAsyncImage(
+                            url = heroBackdrop,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (!hasFeaturedBackdrop) Modifier.alpha(0.42f) else Modifier)
+                        )
                     }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.48f),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        IconButton(onClick = { onSearchQuery(displayName) }) {
-                            Icon(Icons.Default.Search, contentDescription = strings.personSearchMoviesBtn, tint = Color.White)
-                        }
-                    }
-                }
-            }
-
-            item(key = "person_header") {
-                if (isWide) {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = dimens.space20, vertical = dimens.space8),
-                        horizontalArrangement = Arrangement.spacedBy(dimens.space20),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SharedPersonPortrait(photoUrl = displayPhoto, name = displayName, widthDp = 136)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .height(96.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color(0xB3000000),
+                                    1.0f to Color.Transparent
+                                )
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(heroHeight * 0.65f)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.68f),
+                                    0.82f to MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                                    1.0f to MaterialTheme.colorScheme.background
+                                )
+                            )
+                    )
+
+                    if (isWide) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0.0f to MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
+                                        0.48f to MaterialTheme.colorScheme.background.copy(alpha = 0.45f),
+                                        1.0f to Color.Transparent
+                                    )
+                                )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(start = dimens.space20, end = dimens.space20, top = 50.dp, bottom = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(dimens.space20),
+                            verticalAlignment = Alignment.Bottom
                         ) {
-                            SharedPersonHeaderMeta(name = displayName, detail = personDetail, centered = false)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                SharedPersonHeaderMeta(name = displayName, detail = personDetail, centered = false)
+                            }
+                            val wideCardWidth = ((heroHeight * 0.60f).coerceIn(135.dp, 210.dp).value * (2f / 3f)).toInt()
+                            SharedPersonPortrait(photoUrl = displayPhoto, name = displayName, widthDp = wideCardWidth)
                         }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = dimens.space16, vertical = dimens.space8),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SharedPersonPortrait(photoUrl = displayPhoto, name = displayName, widthDp = 124)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        SharedPersonHeaderMeta(name = displayName, detail = personDetail, centered = true)
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(start = dimens.space16, end = dimens.space16, top = 50.dp, bottom = 12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.BottomCenter),
+                                horizontalArrangement = Arrangement.spacedBy(dimens.space12),
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                val portraitCardWidth = ((heroHeight * 0.42f).coerceIn(160.dp, 200.dp).value * (2f / 3f)).toInt()
+                                SharedPersonPortrait(photoUrl = displayPhoto, name = displayName, widthDp = portraitCardWidth)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    SharedPersonHeaderMeta(name = displayName, detail = personDetail, centered = false)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -399,6 +412,38 @@ fun PersonDetailScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = dimens.space12, vertical = dimens.space8),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.48f),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier.size(38.dp)
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.48f),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier.size(38.dp)
+            ) {
+                IconButton(onClick = { onSearchQuery(displayName) }) {
+                    Icon(Icons.Default.Search, contentDescription = strings.personSearchMoviesBtn, tint = Color.White)
                 }
             }
         }

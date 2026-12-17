@@ -780,10 +780,18 @@ class TmdbRepository(
             .filter { it.mediaType.equals("tv", ignoreCase = true) || (it.mediaType == null && !it.name.isNullOrBlank() && it.title.isNullOrBlank()) }
             .toMovieCredits("series")
 
+        val featuredBackdropPath = allCredits
+            .filter { !it.backdropPath.isNullOrBlank() }
+            .maxWithOrNull(
+                compareBy<TmdbPersonCreditItem> { it.popularity ?: 0.0 }
+                    .thenBy { it.voteCount ?: 0 }
+            )?.backdropPath
+
         PersonDetail(
             tmdbId = detail.id,
             name = detail.name?.trim()?.takeIf { it.isNotBlank() } ?: personName,
             profileUrl = TmdbConfig.proxiedImageUrl(detail.profilePath, "w500"),
+            featuredBackdropUrl = TmdbConfig.proxiedImageUrl(featuredBackdropPath, "w1280"),
             knownForDepartment = detail.knownForDepartment?.trim()?.takeIf { it.isNotBlank() },
             biography = finalBio,
             birthday = detail.birthday?.trim()?.takeIf { it.isNotBlank() },

@@ -283,10 +283,29 @@ fun MovieDetailContent(
             }
 
             val onShareClick: () -> Unit = {
+                val shareLink = when {
+                    !detail.tmdbId.isNullOrBlank() -> {
+                        val tmdbType = if (detail.type.equals("series", ignoreCase = true) ||
+                            detail.type.equals("tv", ignoreCase = true) ||
+                            allEpisodes.size > 1
+                        ) "tv" else "movie"
+                        "https://www.themoviedb.org/$tmdbType/${detail.tmdbId!!.trim()}"
+                    }
+                    !detail.imdbId.isNullOrBlank() -> {
+                        "https://www.imdb.com/title/${detail.imdbId!!.trim()}/"
+                    }
+                    else -> null
+                }
+                val shareBody = if (shareLink != null) {
+                    "${detail.name}\n$shareLink"
+                } else {
+                    listOfNotNull(detail.name, detail.originName?.takeIf { it.isNotBlank() && !it.equals(detail.name, ignoreCase = true) })
+                        .joinToString(" - ")
+                }
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_SUBJECT, detail.name)
-                    putExtra(Intent.EXTRA_TEXT, "${detail.name} - ${detail.originName ?: ""}")
+                    putExtra(Intent.EXTRA_TEXT, shareBody)
                 }
                 context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.detail_share_stream_link)))
             }
@@ -549,27 +568,27 @@ fun MovieDetailContent(
                             }
                         }
                     } else {
-                        // --- CHẾ ĐỘ DỌC: ĐỒNG BỘ HEROBANNER DỌC (CARD POSTER 2:3 TRÊN + THÔNG TIN + NÚT XEM PHIM DƯỚI) ---
-                        Column(
+                        // --- CHẾ ĐỘ DỌC: BACKDROP RỘNG PHÍA TRÊN + 2 CỘT ĐÁY (POSTER 2:3 BÊN TRÁI | THÔNG TIN & NÚT XEM BÊN PHẢI) ---
+                        val portraitPosterHeight = (heroHeight * 0.40f).coerceIn(195.dp, 240.dp)
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .statusBarsPadding()
-                                .padding(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween
+                                .padding(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 12.dp)
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .align(Alignment.BottomCenter),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.Bottom
                             ) {
                                 if (!posterUrl.isNullOrBlank()) {
                                     Card(
                                         shape = RoundedCornerShape(14.dp),
                                         elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
                                         modifier = Modifier
-                                            .fillMaxHeight(0.88f)
+                                            .height(portraitPosterHeight)
                                             .aspectRatio(2f / 3f)
                                             .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                                     ) {
@@ -588,136 +607,134 @@ fun MovieDetailContent(
                                         )
                                     }
                                 }
-                            }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    if (detailLogoUrl != null && !detailLogoFailed) {
+                                        AsyncImage(
+                                            model = detailLogoUrl,
+                                            contentDescription = detail.name,
+                                            contentScale = ContentScale.Fit,
+                                            alignment = Alignment.CenterStart,
+                                            onError = { detailLogoFailed = true },
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.95f)
+                                                .heightIn(max = 54.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = detail.name,
+                                            fontSize = 20.sp,
+                                            lineHeight = 24.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = Color.White,
+                                            textAlign = TextAlign.Start,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
 
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                if (detailLogoUrl != null && !detailLogoFailed) {
-                                    AsyncImage(
-                                        model = detailLogoUrl,
-                                        contentDescription = detail.name,
-                                        contentScale = ContentScale.Fit,
-                                        alignment = Alignment.Center,
-                                        onError = { detailLogoFailed = true },
+                                    if (!detail.originName.isNullOrBlank() &&
+                                        !detail.originName.equals(detail.name, ignoreCase = true)
+                                    ) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = detail.originName!!,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            textAlign = TextAlign.Start,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    if (!detail.tagline.isNullOrBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "“${detail.tagline}”",
+                                            fontSize = 11.5.sp,
+                                            fontStyle = FontStyle.Italic,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                                            textAlign = TextAlign.Start,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    if (detail.genres.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = detail.genres.take(3).joinToString(" • "),
+                                            fontSize = 11.5.sp,
+                                            color = Color.White.copy(alpha = 0.82f),
+                                            textAlign = TextAlign.Start,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    Button(
+                                        onClick = onPlayClick,
+                                        enabled = primaryEpisode != null || allEpisodes.isNotEmpty(),
+                                        shape = RoundedCornerShape(24.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        ),
                                         modifier = Modifier
-                                            .fillMaxWidth(0.76f)
-                                            .heightIn(max = 64.dp)
-                                    )
-                                } else {
-                                    Text(
-                                        text = detail.name,
-                                        fontSize = 23.sp,
-                                        lineHeight = 28.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = Color.White,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                            .fillMaxWidth()
+                                            .height(44.dp)
+                                            .tvFocusableItem(cornerRadius = 24.dp, focusedScale = 1.03f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PlayArrow,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = playText,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
 
-                                if (!detail.originName.isNullOrBlank() &&
-                                    !detail.originName.equals(detail.name, ignoreCase = true)
-                                ) {
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = detail.originName!!,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color.White.copy(alpha = 0.78f),
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                    Spacer(modifier = Modifier.height(8.dp))
 
-                                if (!detail.tagline.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = "“${detail.tagline}”",
-                                        fontSize = 12.sp,
-                                        fontStyle = FontStyle.Italic,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                if (detail.genres.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    Text(
-                                        text = detail.genres.take(4).joinToString(" • "),
-                                        fontSize = 12.sp,
-                                        color = Color.White.copy(alpha = 0.82f),
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                // Nút Xem phim + 3 nút hành động gọn cùng 1 hàng hoặc căn giữa đẹp
-                                Button(
-                                    onClick = onPlayClick,
-                                    enabled = primaryEpisode != null || allEpisodes.isNotEmpty(),
-                                    shape = RoundedCornerShape(24.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(46.dp)
-                                        .tvFocusableItem(cornerRadius = 24.dp, focusedScale = 1.03f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = playText,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    DetailActionCircleButton(
-                                        icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                        contentDescription = stringResource(R.string.detail_btn_favorite),
-                                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
-                                        onClick = onToggleFavorite
-                                    )
-                                    DetailActionCircleButton(
-                                        icon = Icons.Default.Refresh,
-                                        contentDescription = stringResource(R.string.streams_reload),
-                                        tint = if (isRefreshing) MaterialTheme.colorScheme.primary else Color.White,
-                                        iconRotation = rotationAngle,
-                                        onClick = onRefreshSources
-                                    )
-                                    DetailActionCircleButton(
-                                        icon = Icons.Default.Share,
-                                        contentDescription = stringResource(R.string.detail_share_stream_link),
-                                        tint = Color.White,
-                                        onClick = onShareClick
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        DetailActionCircleButton(
+                                            icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                            contentDescription = stringResource(R.string.detail_btn_favorite),
+                                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
+                                            onClick = onToggleFavorite
+                                        )
+                                        DetailActionCircleButton(
+                                            icon = Icons.Default.Refresh,
+                                            contentDescription = stringResource(R.string.streams_reload),
+                                            tint = if (isRefreshing) MaterialTheme.colorScheme.primary else Color.White,
+                                            iconRotation = rotationAngle,
+                                            onClick = onRefreshSources
+                                        )
+                                        DetailActionCircleButton(
+                                            icon = Icons.Default.Share,
+                                            contentDescription = stringResource(R.string.detail_share_stream_link),
+                                            tint = Color.White,
+                                            onClick = onShareClick
+                                        )
+                                    }
                                 }
                             }
                         }

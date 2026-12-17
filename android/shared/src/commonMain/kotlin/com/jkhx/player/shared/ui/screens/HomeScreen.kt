@@ -877,10 +877,13 @@ private fun HeroBannerCarousel(
                             }
                         }
 
-                        if (isWideHero && !posterUrl.isNullOrBlank()) {
+                        if (!posterUrl.isNullOrBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .height((heroHeight * 0.62f).coerceIn(180.dp, 310.dp))
+                                    .height(
+                                        if (isWideHero) (heroHeight * 0.62f).coerceIn(180.dp, 310.dp)
+                                        else (heroHeight * 0.36f).coerceIn(145.dp, 195.dp)
+                                    )
                                     .aspectRatio(2f / 3f)
                                     .clip(RoundedCornerShape(14.dp))
                                     .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp))

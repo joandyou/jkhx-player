@@ -182,6 +182,7 @@ data class PersonDetail(
     val tmdbId: Long,
     val name: String,
     val profileUrl: String? = null,
+    val featuredBackdropUrl: String? = null,
     val knownForDepartment: String? = null,
     val biography: String? = null,
     val birthday: String? = null,

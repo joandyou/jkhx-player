@@ -1391,22 +1391,78 @@ fun HeroBannerSection(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             if (!isTablet && !isLandscape) {
-                // MOBILE DỌC: Poster căn giữa phía trên, Tiêu đề + Chips chiếm 100% chiều ngang bên dưới
-                Box(
+                // MOBILE DỌC: Backdrop thoáng ở nửa trên + 2 cột đáy (Trái: ClearLogo, Tên gốc, Chips, Mô tả | Phải: Card Poster 2:3) + Mini-Poster Strip
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(bottom = 2.dp),
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        HeroTitleOrLogo(
+                            movie = currentMovie,
+                            isPortraitMobile = false,
+                            isTablet = false,
+                            onClick = { onMovieClick(currentMovie) }
+                        )
+
+                        if (showOriginName && currentMovie.logoUrl.isNullOrBlank()) {
+                            Text(
+                                text = originName!!,
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.72f),
+                                textAlign = TextAlign.Start,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        HeroMetadataChips(
+                            movie = currentMovie,
+                            centered = false,
+                            showRichTmdbMeta = hasTmdbKey
+                        )
+
+                        val overviewText = currentMovie.overview?.trim()
+                        if (hasTmdbKey && !overviewText.isNullOrBlank()) {
+                            Text(
+                                text = overviewText,
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.5.sp,
+                                color = Color.White.copy(alpha = 0.78f),
+                                textAlign = TextAlign.Start,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 5.dp)
+                            )
+                        }
+                    }
+
                     Card(
                         shape = RoundedCornerShape(14.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
                         modifier = Modifier
-                            .fillMaxHeight(0.92f)
+                            .height((bannerHeight * 0.34f).coerceIn(175.dp, 225.dp))
                             .aspectRatio(2f / 3f)
                             .border(
                                 width = 1.5.dp,
-                                color = Color.White.copy(alpha = 0.3f),
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.55f),
+                                        Color.White.copy(alpha = 0.15f)
+                                    )
+                                ),
                                 shape = RoundedCornerShape(14.dp)
                             )
                             .onFocusChanged { state ->
@@ -1432,57 +1488,7 @@ fun HeroBannerSection(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    HeroTitleOrLogo(
-                        movie = currentMovie,
-                        isPortraitMobile = true,
-                        isTablet = false,
-                        onClick = { onMovieClick(currentMovie) }
-                    )
-
-                    if (showOriginName) {
-                        Text(
-                            text = originName!!,
-                            fontSize = 13.sp,
-                            color = Color.White.copy(alpha = 0.72f),
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 3.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    HeroMetadataChips(
-                        movie = currentMovie,
-                        centered = true,
-                        showRichTmdbMeta = hasTmdbKey
-                    )
-
-                    val overviewText = currentMovie.overview?.trim()
-                    if (hasTmdbKey && !overviewText.isNullOrBlank()) {
-                        Text(
-                            text = overviewText,
-                            fontSize = 12.5.sp,
-                            lineHeight = 17.sp,
-                            color = Color.White.copy(alpha = 0.78f),
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             } else {
                 // TABLET / LANDSCAPE: Bố cục Nuvio Cinema (Trái: ClearLogo + Metadata chấm tròn + Badge + Overview | Phải: Card Poster 2:3)
                 Row(

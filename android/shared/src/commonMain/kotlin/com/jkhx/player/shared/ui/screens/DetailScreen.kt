@@ -419,23 +419,23 @@ fun DetailScreen(
                                     }
                                 }
                             } else {
-                                Column(
+                                val portraitPosterHeight = (heroHeight * 0.40f).coerceIn(185.dp, 225.dp)
+                                Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(horizontal = dimens.space16, vertical = dimens.space12),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.SpaceBetween
+                                        .padding(horizontal = dimens.space16, vertical = dimens.space12)
                                 ) {
-                                    Box(
+                                    Row(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth(),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .align(Alignment.BottomCenter),
+                                        horizontalArrangement = Arrangement.spacedBy(dimens.space12),
+                                        verticalAlignment = Alignment.Bottom
                                     ) {
                                         if (!posterUrl.isNullOrBlank()) {
                                             Box(
                                                 modifier = Modifier
-                                                    .fillMaxHeight(0.86f)
+                                                    .height(portraitPosterHeight)
                                                     .aspectRatio(2f / 3f)
                                                     .clip(RoundedCornerShape(14.dp))
                                                     .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
@@ -448,75 +448,79 @@ fun DetailScreen(
                                                 )
                                             }
                                         }
-                                    }
 
-                                    Spacer(modifier = Modifier.height(dimens.space10))
-
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(dimens.space4)
-                                    ) {
-                                        com.jkhx.player.shared.ui.components.JkhxLogoOrFallback(
-                                            logoUrl = d.logoUrl,
-                                            contentDescription = d.name,
-                                            alignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.76f)
-                                                .heightIn(max = 60.dp),
-                                            fallback = {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalAlignment = Alignment.Start,
+                                            verticalArrangement = Arrangement.spacedBy(dimens.space4)
+                                        ) {
+                                            com.jkhx.player.shared.ui.components.JkhxLogoOrFallback(
+                                                logoUrl = d.logoUrl,
+                                                contentDescription = d.name,
+                                                alignment = Alignment.CenterStart,
+                                                modifier = Modifier
+                                                    .fillMaxWidth(0.95f)
+                                                    .heightIn(max = 52.dp),
+                                                fallback = {
+                                                    Text(
+                                                        text = d.name,
+                                                        style = MaterialTheme.typography.titleLarge,
+                                                        fontWeight = FontWeight.Black,
+                                                        color = Color.White,
+                                                        textAlign = TextAlign.Start,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            )
+                                            d.originName?.takeIf { it.isNotBlank() && !it.equals(d.name, ignoreCase = true) }?.let {
                                                 Text(
-                                                    text = d.name,
-                                                    style = MaterialTheme.typography.headlineSmall,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = Color.White,
-                                                    textAlign = TextAlign.Center,
-                                                    maxLines = 2,
+                                                    text = it,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = Color.White.copy(alpha = 0.78f),
+                                                    textAlign = TextAlign.Start,
+                                                    maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                        )
-                                        d.originName?.takeIf { it.isNotBlank() && !it.equals(d.name, ignoreCase = true) }?.let {
-                                            Text(
-                                                text = it,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = Color.White.copy(alpha = 0.78f),
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(dimens.space8)
-                                        ) {
-                                            d.rating?.takeIf { it > 0.0 }?.let { r ->
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Default.Star, contentDescription = null, tint = semantic.ratingStar, modifier = Modifier.size(14.dp))
-                                                    Spacer(modifier = Modifier.width(2.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(dimens.space8)
+                                            ) {
+                                                d.rating?.takeIf { it > 0.0 }?.let { r ->
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Icon(Icons.Default.Star, contentDescription = null, tint = semantic.ratingStar, modifier = Modifier.size(14.dp))
+                                                        Spacer(modifier = Modifier.width(2.dp))
+                                                        Text(
+                                                            ((r * 10).toInt() / 10.0).toString(),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = semantic.ratingStar
+                                                        )
+                                                    }
+                                                }
+                                                if (meta.isNotBlank()) {
                                                     Text(
-                                                        ((r * 10).toInt() / 10.0).toString(),
+                                                        meta,
                                                         style = MaterialTheme.typography.labelMedium,
-                                                        color = semantic.ratingStar
+                                                        color = Color.White.copy(alpha = 0.82f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                             }
-                                            if (meta.isNotBlank()) {
-                                                Text(meta, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.82f))
-                                            }
-                                        }
-                                        if (currentServer != null && firstEp != null) {
-                                            Spacer(modifier = Modifier.height(dimens.space8))
-                                            Button(
-                                                onClick = { onSelectEpisode(d, currentServer, firstEp) },
-                                                shape = RoundedCornerShape(24.dp),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(dimens.buttonHeightMedium)
-                                            ) {
-                                                Icon(imageVector = ctaIcon, contentDescription = null)
-                                                Spacer(modifier = Modifier.width(dimens.space8))
-                                                Text(ctaLabel, fontWeight = FontWeight.Bold)
+                                            if (currentServer != null && firstEp != null) {
+                                                Spacer(modifier = Modifier.height(dimens.space6))
+                                                Button(
+                                                    onClick = { onSelectEpisode(d, currentServer, firstEp) },
+                                                    shape = RoundedCornerShape(24.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(dimens.buttonHeightMedium)
+                                                ) {
+                                                    Icon(imageVector = ctaIcon, contentDescription = null)
+                                                    Spacer(modifier = Modifier.width(dimens.space6))
+                                                    Text(ctaLabel, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
                                             }
                                         }
                                     }

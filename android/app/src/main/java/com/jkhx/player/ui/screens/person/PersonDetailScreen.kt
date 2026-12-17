@@ -98,133 +98,141 @@ fun PersonDetailScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         val isWide = maxWidth > maxHeight || maxWidth >= 600.dp
+        val heroHeight = if (isWide) {
+            (maxHeight * 0.68f).coerceIn(240.dp, 420.dp)
+        } else {
+            (maxWidth * 1.18f).coerceIn(420.dp, 520.dp)
+        }
+        val heroBackdrop = personDetail?.featuredBackdropUrl?.takeIf { it.isNotBlank() } ?: displayPhoto
+        val hasFeaturedBackdrop = !personDetail?.featuredBackdropUrl.isNullOrBlank()
         val columns = when {
             maxWidth >= 900.dp -> 5
             maxWidth >= 600.dp -> 4
             else -> 3
         }
 
-        // Ảnh nền mờ phía trên từ chân dung diễn viên
-        if (!displayPhoto.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp)
-            ) {
-                AsyncImage(
-                    model = remember(displayPhoto) {
-                        ImageRequest.Builder(context)
-                            .data(displayPhoto)
-                            .crossfade(true)
-                            .build()
-                    },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(26.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.45f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
-                                    MaterialTheme.colorScheme.background
-                                )
-                            )
-                        )
-                )
-            }
-        }
-
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .navigationBarsPadding(),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            // Top bar: Nút Back + nút tìm phim nhanh
-            item(key = "top_bar") {
-                Row(
+            // Hero Showcase Diễn viên đồng bộ Màn hình Chi tiết phim
+            item(key = "person_hero_showcase") {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = AppTheme.dimens.space12, vertical = AppTheme.dimens.space8),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .height(heroHeight)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.48f),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.common_back),
-                                tint = Color.White
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.48f),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        IconButton(onClick = { onSearchMovie(displayName) }) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = stringResource(R.string.person_search_movies_btn, displayName),
-                                tint = Color.White
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Header hồ sơ diễn viên
-            item(key = "person_header") {
-                if (isWide) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AppTheme.dimens.space20, vertical = AppTheme.dimens.space8),
-                        horizontalArrangement = Arrangement.spacedBy(AppTheme.dimens.space20),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PersonPortraitCard(photoUrl = displayPhoto, name = displayName, widthDp = 140)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            PersonHeaderMeta(
-                                name = displayName,
-                                detail = personDetail,
-                                centered = false
-                            )
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AppTheme.dimens.space16, vertical = AppTheme.dimens.space8),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PersonPortraitCard(photoUrl = displayPhoto, name = displayName, widthDp = 128)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        PersonHeaderMeta(
-                            name = displayName,
-                            detail = personDetail,
-                            centered = true
+                    if (!heroBackdrop.isNullOrBlank()) {
+                        AsyncImage(
+                            model = remember(heroBackdrop) {
+                                ImageRequest.Builder(context)
+                                    .data(heroBackdrop)
+                                    .size(1280)
+                                    .crossfade(true)
+                                    .build()
+                            },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (!hasFeaturedBackdrop) Modifier.blur(20.dp) else Modifier)
                         )
+                    }
+
+                    // Gradient đỉnh bảo vệ nút Back/Search
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(100.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color(0xB3000000),
+                                    1.0f to Color.Transparent
+                                )
+                            )
+                    )
+
+                    // Gradient đáy chuyển mượt xuống nền chính
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(heroHeight * 0.65f)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.68f),
+                                    0.82f to MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                                    1.0f to MaterialTheme.colorScheme.background
+                                )
+                            )
+                    )
+
+                    if (isWide) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0.0f to MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
+                                        0.48f to MaterialTheme.colorScheme.background.copy(alpha = 0.45f),
+                                        1.0f to Color.Transparent
+                                    )
+                                )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(start = 24.dp, end = 24.dp, top = 52.dp, bottom = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PersonHeaderMeta(
+                                    name = displayName,
+                                    detail = personDetail,
+                                    centered = false
+                                )
+                            }
+                            val wideCardWidth = ((heroHeight * 0.62f).coerceIn(135.dp, 220.dp).value * (2f / 3f)).toInt()
+                            PersonPortraitCard(photoUrl = displayPhoto, name = displayName, widthDp = wideCardWidth)
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.BottomCenter),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                val portraitCardWidth = ((heroHeight * 0.42f).coerceIn(165.dp, 210.dp).value * (2f / 3f)).toInt()
+                                PersonPortraitCard(photoUrl = displayPhoto, name = displayName, widthDp = portraitCardWidth)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    PersonHeaderMeta(
+                                        name = displayName,
+                                        detail = personDetail,
+                                        centered = false
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -414,6 +422,47 @@ fun PersonDetailScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Nút Back + Search nổi cố định góc trên giống Màn hình Chi tiết phim
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = AppTheme.dimens.space12, vertical = AppTheme.dimens.space8),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.48f),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier.size(40.dp)
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.common_back),
+                        tint = Color.White
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.48f),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier.size(40.dp)
+            ) {
+                IconButton(onClick = { onSearchMovie(displayName) }) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = stringResource(R.string.person_search_movies_btn, displayName),
+                        tint = Color.White
+                    )
                 }
             }
         }
