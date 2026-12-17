@@ -870,6 +870,7 @@ class SettingsManager(context: Context) {
         private const val KEY_STREMIO_CACHE_SIZE = "pref_stremio_cache_size"
         private const val KEY_STREMIO_TORRENT_PROFILE = "pref_stremio_torrent_profile"
         private const val KEY_STREAMING_SERVER_TYPE = "pref_streaming_server_type"
+        private const val KEY_TORRENT_STREAMING_ENABLED = "pref_torrent_streaming_enabled"
         private const val KEY_TORR_SERVER_CANDIDATES = "pref_torr_server_candidates"
         private const val KEY_TORR_ACTIVE_SERVER_URL = "pref_torr_active_server_url"
 
@@ -1141,6 +1142,16 @@ class SettingsManager(context: Context) {
             array.put(obj)
         }
         return array.toString()
+    }
+
+    private val _isTorrentStreamingEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_TORRENT_STREAMING_ENABLED, true)
+    )
+    val isTorrentStreamingEnabled: StateFlow<Boolean> = _isTorrentStreamingEnabled.asStateFlow()
+
+    fun setTorrentStreamingEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TORRENT_STREAMING_ENABLED, enabled).apply()
+        _isTorrentStreamingEnabled.value = enabled
     }
 
     private val _streamingServerType = MutableStateFlow(

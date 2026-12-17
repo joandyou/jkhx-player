@@ -1371,7 +1371,9 @@ fun PlayerScreen(
     LaunchedEffect(exoPlayerManager, activeEngine, isLoading, isPlayerBuffering, isSeeking, isPlaybackStartedEffective, showControls, isWebViewMode, resolvedStream, activeUnifiedStream) {
         val torrentHash = resolvedStream?.torrentInfoHash ?: activeUnifiedStream?.torrentInfoHash
         val settingsMgr = JkhxApplication.instance.settingsManager
-        val activeConfigServer = if (settingsMgr.streamingServerType.value == com.jkhx.player.settings.SettingsManager.STREAMING_SERVER_TORRSERVER) {
+        val activeConfigServer = if (!settingsMgr.isTorrentStreamingEnabled.value) {
+            ""
+        } else if (settingsMgr.streamingServerType.value == com.jkhx.player.settings.SettingsManager.STREAMING_SERVER_TORRSERVER) {
             settingsMgr.getActiveTorrServer()?.url?.trim()?.trimEnd('/').orEmpty()
         } else {
             settingsMgr.stremioActiveServerUrl.value.trim().trimEnd('/')

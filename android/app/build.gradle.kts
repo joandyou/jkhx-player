@@ -14,8 +14,8 @@ android {
         applicationId = "com.jkhx.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "2.0.2"
+        versionCode = 30
+        versionName = "2.0.3"
 
         ndk {
             abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))

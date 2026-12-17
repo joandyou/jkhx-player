@@ -281,7 +281,11 @@ data class AppStrings(
     val resumeDialogTitle: String,
     val resumeFromPosition: String,
     val startFromBeginning: String,
-    val welcomeTagline: String
+    val welcomeTagline: String,
+    val torrentStreamingDisabledHint: String,
+    val streamP2pServerRequiredTitle: String,
+    val streamP2pServerDisabledMsg: String,
+    val streamP2pServerMissingUrlMsg: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -535,7 +539,11 @@ val VietnameseStrings = AppStrings(
     resumeDialogTitle = "Tiếp tục xem?",
     resumeFromPosition = "Xem tiếp từ",
     startFromBeginning = "Xem lại từ đầu",
-    welcomeTagline = "Trải nghiệm giải trí điện ảnh không giới hạn"
+    welcomeTagline = "Trải nghiệm giải trí điện ảnh không giới hạn",
+    torrentStreamingDisabledHint = "Đã tạm tắt phát trực tuyến Torrent. Danh sách URL Stremio Server / TorrServer của bạn vẫn được giữ nguyên.",
+    streamP2pServerRequiredTitle = "Cần máy chủ P2P để phát",
+    streamP2pServerDisabledMsg = "Luồng này là Torrent P2P nhưng tính năng Phát trực tuyến đang bị tắt. Vui lòng bật lại trong Cài đặt → Tùy chỉnh nâng cao để phát.",
+    streamP2pServerMissingUrlMsg = "Luồng này là Torrent P2P và cần có Stremio Server hoặc TorrServer để phát. Vui lòng cấu hình URL máy chủ trong Cài đặt → Tùy chỉnh nâng cao."
 )
 
 val EnglishStrings = AppStrings(
@@ -789,7 +797,11 @@ val EnglishStrings = AppStrings(
     resumeDialogTitle = "Continue Watching?",
     resumeFromPosition = "Resume from",
     startFromBeginning = "Start over",
-    welcomeTagline = "Cinematic streaming without limits"
+    welcomeTagline = "Cinematic streaming without limits",
+    torrentStreamingDisabledHint = "Torrent streaming is paused. Your saved Stremio Server / TorrServer URLs are preserved.",
+    streamP2pServerRequiredTitle = "P2P Server Required",
+    streamP2pServerDisabledMsg = "This is a Torrent P2P stream, but Torrent Streaming is currently turned off. Please enable it in Settings → Advanced Settings to play.",
+    streamP2pServerMissingUrlMsg = "This is a Torrent P2P stream and requires a Stremio Server or TorrServer. Please configure a server URL in Settings → Advanced Settings."
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

@@ -31,6 +31,7 @@ private const val KEY_THEME_MODE = "jkhx_shared_theme_mode"
 private const val KEY_LANGUAGE = "jkhx_shared_language"
 private const val KEY_SHOW_ADULT = "jkhx_shared_show_adult"
 private const val KEY_ACTIVE_PROVIDER = "jkhx_shared_active_provider"
+private const val KEY_TORRENT_STREAMING_ENABLED = "jkhx_torrent_streaming_enabled"
 private const val KEY_GEMINI_API_KEY = "jkhx_ai_gemini_key"
 private const val KEY_GEMINI_MODEL = "jkhx_ai_gemini_model"
 private const val KEY_OPENSUBTITLES_KEY = "jkhx_ai_opensubtitles_key"
@@ -200,6 +201,11 @@ class JkhxAppContainer private constructor() {
         _glassUiEnabled.value = enabled
         SettingsStore.putBoolean(KEY_GLASS_UI_ENABLED, enabled)
     }
+
+    fun isTorrentStreamingEnabled(): Boolean =
+        SettingsStore.getBoolean(KEY_TORRENT_STREAMING_ENABLED, true)
+    fun setTorrentStreamingEnabled(enabled: Boolean) =
+        SettingsStore.putBoolean(KEY_TORRENT_STREAMING_ENABLED, enabled)
 
     fun getStreamingEngineMode(): String =
         SettingsStore.getString(KEY_STREAMING_ENGINE_MODE, "torrserver").ifBlank { "torrserver" }

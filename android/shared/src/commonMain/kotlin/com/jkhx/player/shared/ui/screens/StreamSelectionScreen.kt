@@ -114,6 +114,7 @@ fun StreamSelectionScreen(
     var selectedGroupFilter by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var redirectedToReader by remember { mutableStateOf(false) }
+    var p2pAlertMessage by remember { mutableStateOf<String?>(null) }
 
     fun resolveAll() {
         scope.launch {
@@ -186,12 +187,13 @@ fun StreamSelectionScreen(
                         runCatching {
                             val streams = pluginManager.getStremioClient().fetchStreams(manifestUrl, stremioType, videoId)
                             streams.mapIndexedNotNull { idx, st ->
+                                val allowTorrent = container.isTorrentStreamingEnabled()
                                 val engineMode = container.getStreamingEngineMode()
                                 val torrUrl = container.getTorrServerUrl()
                                 val stremioUrl = container.getStremioServerUrl()
                                 val torrAuth = container.getTorrServerAuthHeader()
                                 val resolvedUrl = st.effectiveUrl
-                                    ?: if (!st.infoHash.isNullOrBlank()) {
+                                    ?: if (allowTorrent && !st.infoHash.isNullOrBlank()) {
                                         if (engineMode == "stremio" && stremioUrl.isNotBlank()) {
                                             val base = pluginManager.getStremioClient().normalizeServerUrl(stremioUrl)
                                             val hash = st.infoHash!!.trim().lowercase()
@@ -207,17 +209,22 @@ fun StreamSelectionScreen(
                                             null
                                         }
                                     } else null
-                                val url = resolvedUrl ?: return@mapIndexedNotNull null
-                                val streamHeaders = if (resolvedUrl != st.effectiveUrl && engineMode != "stremio" && !torrAuth.isNullOrBlank()) {
+                                val isUnconfiguredP2p = resolvedUrl == null && !st.infoHash.isNullOrBlank()
+                                val url = resolvedUrl ?: if (isUnconfiguredP2p) "" else return@mapIndexedNotNull null
+                                val streamHeaders = if (!isUnconfiguredP2p && resolvedUrl != st.effectiveUrl && engineMode != "stremio" && !torrAuth.isNullOrBlank()) {
                                     mapOf("Authorization" to torrAuth)
                                 } else {
                                     emptyMap()
                                 }
-                                val inferredType = StremioPluginWrapper.inferStreamType(
-                                    streamUrl = url,
-                                    rawType = st.type,
-                                    metaText = st.displayTitle
-                                )
+                                val inferredType = if (isUnconfiguredP2p) {
+                                    "torrent"
+                                } else {
+                                    StremioPluginWrapper.inferStreamType(
+                                        streamUrl = url,
+                                        rawType = st.type,
+                                        metaText = st.displayTitle
+                                    )
+                                }
                                 SharedStreamOption(
                                     id = "stremio_${manifest.id}_$idx",
                                     groupLabel = "${strings.stremioAddonsGroup}: ${manifest.name}",
@@ -375,7 +382,13 @@ fun StreamSelectionScreen(
                             .fillMaxWidth()
                             .clip(ShapeTokens.Card)
                             .clickable {
-                                if (option.stream.images.isNotEmpty() || !option.stream.content.isNullOrBlank()) {
+                                if (!option.stream.torrentInfoHash.isNullOrBlank() && option.stream.url.isBlank()) {
+                                    p2pAlertMessage = if (!container.isTorrentStreamingEnabled()) {
+                                        strings.streamP2pServerDisabledMsg
+                                    } else {
+                                        strings.streamP2pServerMissingUrlMsg
+                                    }
+                                } else if (option.stream.images.isNotEmpty() || !option.stream.content.isNullOrBlank()) {
                                     onOpenReader(option.stream)
                                 } else {
                                     onPlayStream(option, streamOptions)
@@ -696,6 +709,29 @@ fun StreamSelectionScreen(
                 streamsListPanel(false)
             }
         }
+    }
+
+    p2pAlertMessage?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { p2pAlertMessage = null },
+            title = {
+                Text(
+                    text = strings.streamP2pServerRequiredTitle,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { p2pAlertMessage = null }) {
+                    Text(strings.close)
+                }
+            }
+        )
     }
 }
 

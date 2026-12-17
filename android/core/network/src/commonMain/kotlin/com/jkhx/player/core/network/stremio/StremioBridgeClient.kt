@@ -405,32 +405,68 @@ class StremioBridgeClient(
                 }
             }
             val latency = currentTimeMillis() - start
-            if (resp.status.isSuccess()) {
-                val ver = resp.bodyAsText().trim().take(32).ifBlank { "TorrServer" }
-                StremioServerHealth(isOnline = true, latencyMs = latency, version = ver)
-            } else if (resp.status.value == 401) {
-                StremioServerHealth(isOnline = false, version = "Auth 401")
+            if (resp.status.value == 401 || resp.status.value == 403) {
+                return@withContext StremioServerHealth(isOnline = false, latencyMs = latency, version = "Auth 401")
+            }
+
+            val echoVersion = if (resp.status.isSuccess()) {
+                resp.bodyAsText().trim().take(32).ifBlank { "TorrServer" }
             } else {
-                val settingsResp = withTimeout(8_000L) {
-                    client.get("$baseUrl/settings") {
-                        header("Accept", "application/json")
-                        header("User-Agent", "Mozilla/5.0")
-                        if (!authHeader.isNullOrBlank()) {
-                            header("Authorization", authHeader)
-                        }
+                null
+            }
+
+            // TorrServer /echo luôn công khai kể cả khi bật --httpauth/accs.db,
+            // nên cần kiểm tra thêm endpoint có bảo vệ xác thực (/torrents hoặc /settings).
+            val authResp = withTimeout(8_000L) {
+                client.post("$baseUrl/torrents") {
+                    header("Accept", "application/json")
+                    header("User-Agent", "Mozilla/5.0")
+                    if (!authHeader.isNullOrBlank()) {
+                        header("Authorization", authHeader)
                     }
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"action":"list"}""")
                 }
-                if (settingsResp.status.isSuccess()) {
-                    StremioServerHealth(
-                        isOnline = true,
-                        latencyMs = currentTimeMillis() - start,
-                        version = "TorrServer"
-                    )
-                } else {
-                    val bodyErr = runCatching { resp.bodyAsText().trim().take(40) }.getOrNull().orEmpty()
-                    val detail = if (bodyErr.isNotBlank()) "HTTP ${resp.status.value}: $bodyErr" else "HTTP ${resp.status.value}"
-                    StremioServerHealth(isOnline = false, version = detail)
+            }
+            val totalLatency = currentTimeMillis() - start
+            if (authResp.status.value == 401 || authResp.status.value == 403) {
+                return@withContext StremioServerHealth(isOnline = false, latencyMs = totalLatency, version = "Auth 401")
+            }
+            if (authResp.status.isSuccess()) {
+                return@withContext StremioServerHealth(
+                    isOnline = true,
+                    latencyMs = totalLatency,
+                    version = echoVersion ?: "TorrServer"
+                )
+            }
+
+            val settingsResp = withTimeout(8_000L) {
+                client.post("$baseUrl/settings") {
+                    header("Accept", "application/json")
+                    header("User-Agent", "Mozilla/5.0")
+                    if (!authHeader.isNullOrBlank()) {
+                        header("Authorization", authHeader)
+                    }
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"action":"get"}""")
                 }
+            }
+            val finalLatency = currentTimeMillis() - start
+            if (settingsResp.status.value == 401 || settingsResp.status.value == 403) {
+                StremioServerHealth(isOnline = false, latencyMs = finalLatency, version = "Auth 401")
+            } else if (settingsResp.status.isSuccess()) {
+                StremioServerHealth(
+                    isOnline = true,
+                    latencyMs = finalLatency,
+                    version = echoVersion ?: "TorrServer"
+                )
+            } else if (echoVersion != null && authResp.status.value !in listOf(401, 403)) {
+                val errCode = authResp.status.value
+                StremioServerHealth(isOnline = false, version = "HTTP $errCode")
+            } else {
+                val bodyErr = runCatching { resp.bodyAsText().trim().take(40) }.getOrNull().orEmpty()
+                val detail = if (bodyErr.isNotBlank()) "HTTP ${resp.status.value}: $bodyErr" else "HTTP ${resp.status.value}"
+                StremioServerHealth(isOnline = false, version = detail)
             }
         } catch (e: Exception) {
             StremioServerHealth(isOnline = false, version = e.message?.take(60))

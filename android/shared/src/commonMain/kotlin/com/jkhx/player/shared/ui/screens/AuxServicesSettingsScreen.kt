@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +77,7 @@ fun AuxServicesSettingsScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
 
+    var torrentStreamingEnabled by remember { mutableStateOf(container.isTorrentStreamingEnabled()) }
     var engineMode by remember { mutableStateOf(container.getStreamingEngineMode()) }
     var torrUrl by remember { mutableStateOf(container.getTorrServerUrl()) }
     var torrUser by remember { mutableStateOf(container.getTorrServerUsername()) }
@@ -133,7 +135,7 @@ fun AuxServicesSettingsScreen(
 
     LaunchedEffect(Unit) {
         val activeUrl = if (engineMode == "torrserver") torrUrl.trim() else stremioUrl.trim()
-        if (activeUrl.isNotBlank()) {
+        if (torrentStreamingEnabled && activeUrl.isNotBlank()) {
             launch {
                 checkingServer = true
                 val client = container.pluginManager.getStremioClient()
@@ -233,11 +235,25 @@ fun AuxServicesSettingsScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    ConnectionStatusBadge(
-                        isChecking = checkingServer,
-                        status = serverHealthStatus,
-                        isConfigured = (if (engineMode == "torrserver") torrUrl else stremioUrl).isNotBlank()
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(dimens.space8),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (torrentStreamingEnabled) {
+                            ConnectionStatusBadge(
+                                isChecking = checkingServer,
+                                status = serverHealthStatus,
+                                isConfigured = (if (engineMode == "torrserver") torrUrl else stremioUrl).isNotBlank()
+                            )
+                        }
+                        Switch(
+                            checked = torrentStreamingEnabled,
+                            onCheckedChange = { enabled ->
+                                torrentStreamingEnabled = enabled
+                                container.setTorrentStreamingEnabled(enabled)
+                            }
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(dimens.space8))
                 Box(
@@ -251,6 +267,13 @@ fun AuxServicesSettingsScreen(
                             .padding(dimens.space16),
                         verticalArrangement = Arrangement.spacedBy(dimens.space10)
                     ) {
+                        if (!torrentStreamingEnabled) {
+                            Text(
+                                text = strings.torrentStreamingDisabledHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(dimens.space8)) {
                             FilterChip(
                                 selected = engineMode == "torrserver",
@@ -410,6 +433,7 @@ fun AuxServicesSettingsScreen(
                         ) {
                             Text(strings.save)
                         }
+                        } // End if (torrentStreamingEnabled)
                     }
                 }
             }

@@ -479,6 +479,7 @@ fun PlayerScreen(
 
     LaunchedEffect(activeStream.id, activeStream.stream.torrentInfoHash) {
         torrentStats = null
+        if (!container.isTorrentStreamingEnabled()) return@LaunchedEffect
         val infoHash = activeStream.stream.torrentInfoHash?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         val stremioClient = container.pluginManager.getStremioClient()
         while (true) {

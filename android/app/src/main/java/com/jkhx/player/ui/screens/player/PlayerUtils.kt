@@ -553,7 +553,7 @@ suspend fun resolveTorrentStreamUrl(
     stremioClient: com.jkhx.player.core.network.stremio.StremioBridgeClient
 ): com.jkhx.player.core.model.EpisodeStream {
     val torrentHash = stream.torrentInfoHash ?: activeUnifiedStream?.torrentInfoHash
-    if (torrentHash.isNullOrBlank()) return stream
+    if (torrentHash.isNullOrBlank() || !settingsManager.isTorrentStreamingEnabled.value) return stream
 
     val isTorrServer = settingsManager.streamingServerType.value == com.jkhx.player.settings.SettingsManager.STREAMING_SERVER_TORRSERVER
     if (isTorrServer) {

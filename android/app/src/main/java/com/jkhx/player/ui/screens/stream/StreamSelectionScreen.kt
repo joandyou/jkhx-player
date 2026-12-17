@@ -147,6 +147,19 @@ fun StreamSelectionScreen(
     var refreshKey by remember { mutableIntStateOf(0) }
     var downloadModalStream by remember { mutableStateOf<UnifiedStreamItem?>(null) }
     var askPlayerModalStream by remember { mutableStateOf<UnifiedStreamItem?>(null) }
+    var p2pRequirementAlertMessage by remember { mutableStateOf<String?>(null) }
+
+    fun checkP2pServerReady(item: UnifiedStreamItem): Boolean {
+        if (!item.torrentInfoHash.isNullOrBlank() && item.streamUrl.isBlank()) {
+            p2pRequirementAlertMessage = if (!settingsManager.isTorrentStreamingEnabled.value) {
+                context.getString(R.string.stream_p2p_server_disabled_msg)
+            } else {
+                context.getString(R.string.stream_p2p_server_missing_url_msg)
+            }
+            return false
+        }
+        return true
+    }
 
     LaunchedEffect(Unit) {
         ActivePlayerSession.lastSelectedStreamGroup = null
@@ -463,6 +476,7 @@ fun StreamSelectionScreen(
                             showSizeBadges = showSizeBadges,
                             showAddonIcon = showAddonIcon,
                             onClick = {
+                                if (!checkP2pServerReady(streamItem)) return@StreamCardItem
                                 when (defaultPlayerMode) {
                                     DefaultPlayerMode.EXTERNAL -> playStreamExternal(streamItem)
                                     DefaultPlayerMode.ALWAYS_ASK -> askPlayerModalStream = streamItem
@@ -470,7 +484,11 @@ fun StreamSelectionScreen(
                                 }
                             },
                             onLongClick = { onCopyStream(streamItem) },
-                            onDownloadClick = { downloadModalStream = streamItem }
+                            onDownloadClick = {
+                                if (checkP2pServerReady(streamItem)) {
+                                    downloadModalStream = streamItem
+                                }
+                            }
                         )
                     }
                 }
@@ -872,6 +890,30 @@ fun StreamSelectionScreen(
             dismissButton = {
                 TextButton(onClick = { askPlayerModalStream = null }) {
                     Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
+
+    p2pRequirementAlertMessage?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { p2pRequirementAlertMessage = null },
+            title = {
+                Text(
+                    text = stringResource(R.string.stream_p2p_server_required_title),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = msg,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { p2pRequirementAlertMessage = null }) {
+                    Text(stringResource(R.string.common_close))
                 }
             }
         )

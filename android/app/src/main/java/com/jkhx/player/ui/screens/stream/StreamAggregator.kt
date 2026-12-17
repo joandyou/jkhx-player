@@ -351,7 +351,9 @@ class StreamAggregator(
                             }
 
                             suspend fun processStremioStreams(vId: String, streams: List<StremioStream>): Boolean {
-                                val validStreams = streams.filter { (!it.effectiveUrl.isNullOrBlank() || it.isTorrent) && !isInvalidStream(it) }
+                                val validStreams = streams.filter {
+                                    (!it.effectiveUrl.isNullOrBlank() || it.isTorrent) && !isInvalidStream(it)
+                                }
                                 if (validStreams.isEmpty()) return false
 
                                 for ((idx, str) in validStreams.withIndex()) {
@@ -621,9 +623,12 @@ class StreamAggregator(
     ): UnifiedStreamItem {
         val isTorrentStream = str.isTorrent
         val settingsMgr = JkhxApplication.instance.settingsManager
+        val isTorrentEnabled = settingsMgr.isTorrentStreamingEnabled.value
         val isTorrServerMode = settingsMgr.streamingServerType.value == com.jkhx.player.settings.SettingsManager.STREAMING_SERVER_TORRSERVER
-        val activeTorrConfig = if (isTorrServerMode) settingsMgr.getActiveTorrServer() else null
-        val activeServer = if (isTorrServerMode) {
+        val activeTorrConfig = if (isTorrentEnabled && isTorrServerMode) settingsMgr.getActiveTorrServer() else null
+        val activeServer = if (!isTorrentEnabled) {
+            ""
+        } else if (isTorrServerMode) {
             activeTorrConfig?.url?.trim()?.trimEnd('/') ?: ""
         } else {
             settingsMgr.stremioActiveServerUrl.value.trim().trimEnd('/')

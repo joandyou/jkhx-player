@@ -980,4 +980,9 @@
     <string name="welcome_tagline">Trải nghiệm giải trí điện ảnh không giới hạn</string>
     <string name="player_p2p_reconnecting">Đang kết nối luồng P2P (lần %1$d/%2$d)... Vui lòng đợi</string>
     <string name="player_server_buffering_retry">Máy chủ đang nạp bộ đệm (lần %1$d/%2$d)... Vui lòng đợi</string>
+    <string name="torrent_streaming_enable_title">Bật phát trực tuyến Torrent (P2P)</string>
+    <string name="torrent_streaming_disabled_hint">Đã tạm tắt phát trực tuyến Torrent. Danh sách URL Stremio Server / TorrServer của bạn vẫn được giữ nguyên.</string>
+    <string name="stream_p2p_server_required_title">Cần máy chủ P2P để phát</string>
+    <string name="stream_p2p_server_disabled_msg">Luồng này là Torrent P2P nhưng tính năng Phát trực tuyến đang bị tắt. Vui lòng bật lại trong Cài đặt → Tùy chỉnh nâng cao để phát.</string>
+    <string name="stream_p2p_server_missing_url_msg">Luồng này là Torrent P2P và cần có Stremio Server hoặc TorrServer để phát. Vui lòng cấu hình URL máy chủ trong Cài đặt → Tùy chỉnh nâng cao.</string>
 </resources>

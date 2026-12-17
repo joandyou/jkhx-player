@@ -99,6 +99,7 @@ fun AuxServicesSettingsScreen(
     var previewImportItem by remember { mutableStateOf<StreamBadgeImport?>(null) }
 
     // Stremio Streaming Server & TorrServer states
+    val isTorrentStreamingEnabled by settingsManager.isTorrentStreamingEnabled.collectAsState()
     val streamingServerType by settingsManager.streamingServerType.collectAsState()
     val stremioCandidates by settingsManager.stremioServerCandidates.collectAsState()
     val stremioActiveUrl by settingsManager.stremioActiveServerUrl.collectAsState()
@@ -172,14 +173,16 @@ fun AuxServicesSettingsScreen(
         }
     }
 
-    LaunchedEffect(streamingServerType, torrCandidates.size) {
-        if (streamingServerType == SettingsManager.STREAMING_SERVER_TORRSERVER && torrCandidates.isNotEmpty()) {
+    LaunchedEffect(isTorrentStreamingEnabled, streamingServerType, torrCandidates.size) {
+        if (isTorrentStreamingEnabled && streamingServerType == SettingsManager.STREAMING_SERVER_TORRSERVER && torrCandidates.isNotEmpty()) {
             reloadTorrHealth()
         }
     }
 
-    LaunchedEffect(stremioCandidates, stremioActiveUrl) {
-        reloadStremioHealth()
+    LaunchedEffect(isTorrentStreamingEnabled, stremioCandidates, stremioActiveUrl) {
+        if (isTorrentStreamingEnabled) {
+            reloadStremioHealth()
+        }
     }
 
     var activeDialog by remember { mutableStateOf<AuxServiceDialogType?>(null) }
@@ -231,13 +234,24 @@ fun AuxServicesSettingsScreen(
             // ========================================================
             // NHÓM: PHÁT TRỰC TUYẾN (STREMIO STREAMING SERVER)
             // ========================================================
-            Text(
-                text = stringResource(R.string.stremio_server_section_title),
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.stremio_server_section_title),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Switch(
+                    checked = isTorrentStreamingEnabled,
+                    onCheckedChange = { settingsManager.setTorrentStreamingEnabled(it) }
+                )
+            }
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -250,6 +264,14 @@ fun AuxServicesSettingsScreen(
                         .fillMaxWidth()
                         .padding(16.dp)
                 ) {
+                    if (!isTorrentStreamingEnabled) {
+                        Text(
+                            text = stringResource(R.string.torrent_streaming_disabled_hint),
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 18.sp
+                        )
+                    } else {
                     // Bộ chọn loại máy chủ: Stremio Server | TorrServer
                     Row(
                         modifier = Modifier
@@ -883,6 +905,7 @@ fun AuxServicesSettingsScreen(
                             }
                         }
                     }
+                    } // End if (isTorrentStreamingEnabled)
                 }
             }
 
