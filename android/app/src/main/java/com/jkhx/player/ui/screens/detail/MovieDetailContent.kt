@@ -610,17 +610,17 @@ fun MovieDetailContent(
 
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.Start
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     if (detailLogoUrl != null && !detailLogoFailed) {
                                         AsyncImage(
                                             model = detailLogoUrl,
                                             contentDescription = detail.name,
                                             contentScale = ContentScale.Fit,
-                                            alignment = Alignment.CenterStart,
+                                            alignment = Alignment.Center,
                                             onError = { detailLogoFailed = true },
                                             modifier = Modifier
-                                                .fillMaxWidth(0.95f)
+                                                .fillMaxWidth(0.92f)
                                                 .heightIn(max = 54.dp)
                                         )
                                     } else {
@@ -630,7 +630,7 @@ fun MovieDetailContent(
                                             lineHeight = 24.sp,
                                             fontWeight = FontWeight.Black,
                                             color = Color.White,
-                                            textAlign = TextAlign.Start,
+                                            textAlign = TextAlign.Center,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -645,7 +645,7 @@ fun MovieDetailContent(
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = Color.White.copy(alpha = 0.78f),
-                                            textAlign = TextAlign.Start,
+                                            textAlign = TextAlign.Center,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -658,7 +658,7 @@ fun MovieDetailContent(
                                             fontSize = 11.5.sp,
                                             fontStyle = FontStyle.Italic,
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                                            textAlign = TextAlign.Start,
+                                            textAlign = TextAlign.Center,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -670,7 +670,7 @@ fun MovieDetailContent(
                                             text = detail.genres.take(3).joinToString(" • "),
                                             fontSize = 11.5.sp,
                                             color = Color.White.copy(alpha = 0.82f),
-                                            textAlign = TextAlign.Start,
+                                            textAlign = TextAlign.Center,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )

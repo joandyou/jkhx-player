@@ -1404,12 +1404,12 @@ fun HeroBannerSection(
                         modifier = Modifier
                             .weight(1f)
                             .padding(bottom = 2.dp),
-                        horizontalAlignment = Alignment.Start,
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Bottom
                     ) {
                         HeroTitleOrLogo(
                             movie = currentMovie,
-                            isPortraitMobile = false,
+                            isPortraitMobile = true,
                             isTablet = false,
                             onClick = { onMovieClick(currentMovie) }
                         )
@@ -1419,7 +1419,7 @@ fun HeroBannerSection(
                                 text = originName!!,
                                 fontSize = 12.sp,
                                 color = Color.White.copy(alpha = 0.72f),
-                                textAlign = TextAlign.Start,
+                                textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 2.dp)
@@ -1430,7 +1430,7 @@ fun HeroBannerSection(
 
                         HeroMetadataChips(
                             movie = currentMovie,
-                            centered = false,
+                            centered = true,
                             showRichTmdbMeta = hasTmdbKey
                         )
 
@@ -1441,7 +1441,7 @@ fun HeroBannerSection(
                                 fontSize = 11.5.sp,
                                 lineHeight = 15.5.sp,
                                 color = Color.White.copy(alpha = 0.78f),
-                                textAlign = TextAlign.Start,
+                                textAlign = TextAlign.Center,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 5.dp)

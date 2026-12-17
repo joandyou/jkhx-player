@@ -10,15 +10,20 @@ object TmdbConfig {
     @Volatile
     var apiKey: String = DEFAULT_API_KEY
 
+    @Volatile
+    var appLanguageOverride: String? = null
+
     fun hasApiKey(): Boolean = apiKey.trim().isNotEmpty()
 
     const val TMDB_API_BASE = "https://api.themoviedb.org/3"
     const val TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p"
 
     /**
-     * Tự động lấy ngôn ngữ hệ thống hiện tại của App (ưu tiên vi-VN, hỗ trợ en-US)
+     * Tự động lấy ngôn ngữ hiện tại của App (ưu tiên ngôn ngữ chọn trong App, fallback vi-VN / en-US)
      */
     fun getAppLanguage(): String {
+        val override = appLanguageOverride?.trim()
+        if (!override.isNullOrBlank()) return override
         val lang = currentPlatformLanguageCode()
         return when {
             lang.startsWith("vi") -> "vi-VN"

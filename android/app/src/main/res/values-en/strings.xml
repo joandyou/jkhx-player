@@ -372,7 +372,7 @@
     <string name="settings_novel_on">ON: Showing web novel and light novel plugins (isNovel = true)</string>
     <string name="settings_novel_off">OFF: Hiding all web novel and light novel plugins (isNovel = true)</string>
     <string name="settings_tmdb_section">Movie Metadata (TMDB)</string>
-    <string name="settings_tmdb_desc">The Movie Database API key used to enrich 4K/1080p images, ratings, and cast members via Cloudflare Worker Proxy.</string>
+    <string name="settings_tmdb_desc">The Movie Database API key used to enrich 4K/1080p images, ratings, and cast members.</string>
     <string name="settings_tmdb_label">TMDB API Key (v3)</string>
     <string name="settings_tmdb_placeholder">Enter TMDB API Key…</string>
     <string name="settings_tmdb_save">Save API Key</string>

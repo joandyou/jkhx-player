@@ -451,15 +451,15 @@ fun DetailScreen(
 
                                         Column(
                                             modifier = Modifier.weight(1f),
-                                            horizontalAlignment = Alignment.Start,
+                                            horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(dimens.space4)
                                         ) {
                                             com.jkhx.player.shared.ui.components.JkhxLogoOrFallback(
                                                 logoUrl = d.logoUrl,
                                                 contentDescription = d.name,
-                                                alignment = Alignment.CenterStart,
+                                                alignment = Alignment.Center,
                                                 modifier = Modifier
-                                                    .fillMaxWidth(0.95f)
+                                                    .fillMaxWidth(0.92f)
                                                     .heightIn(max = 52.dp),
                                                 fallback = {
                                                     Text(
@@ -467,7 +467,7 @@ fun DetailScreen(
                                                         style = MaterialTheme.typography.titleLarge,
                                                         fontWeight = FontWeight.Black,
                                                         color = Color.White,
-                                                        textAlign = TextAlign.Start,
+                                                        textAlign = TextAlign.Center,
                                                         maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -478,7 +478,7 @@ fun DetailScreen(
                                                     text = it,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = Color.White.copy(alpha = 0.78f),
-                                                    textAlign = TextAlign.Start,
+                                                    textAlign = TextAlign.Center,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )

@@ -159,6 +159,7 @@ class JkhxAppContainer private constructor() {
 
     init {
         initJkhxImageLoader(imageHttpClient)
+        TmdbConfig.appLanguageOverride = if (_language.value == AppLanguage.EN) "en-US" else "vi-VN"
     }
 
     suspend fun initializeIfNeeded() {
@@ -185,6 +186,8 @@ class JkhxAppContainer private constructor() {
     fun setLanguage(language: AppLanguage) {
         _language.value = language
         SettingsStore.putString(KEY_LANGUAGE, language.code)
+        TmdbConfig.appLanguageOverride = if (language == AppLanguage.EN) "en-US" else "vi-VN"
+        clearMovieDetailCache()
     }
 
     fun setShowAdult(show: Boolean) {

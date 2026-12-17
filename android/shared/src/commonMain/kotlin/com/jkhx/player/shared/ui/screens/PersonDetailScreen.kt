@@ -237,9 +237,9 @@ fun PersonDetailScreen(
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    horizontalAlignment = Alignment.Start
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    SharedPersonHeaderMeta(name = displayName, detail = personDetail, centered = false)
+                                    SharedPersonHeaderMeta(name = displayName, detail = personDetail, centered = true)
                                 }
                             }
                         }

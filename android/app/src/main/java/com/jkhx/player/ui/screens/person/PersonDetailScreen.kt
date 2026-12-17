@@ -223,12 +223,12 @@ fun PersonDetailScreen(
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    horizontalAlignment = Alignment.Start
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     PersonHeaderMeta(
                                         name = displayName,
                                         detail = personDetail,
-                                        centered = false
+                                        centered = true
                                     )
                                 }
                             }

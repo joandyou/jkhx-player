@@ -814,6 +814,7 @@ private fun HeroBannerCarousel(
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
+                            horizontalAlignment = if (isWideHero) Alignment.Start else Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(dimens.space6)
                         ) {
                             Box(
@@ -831,15 +832,16 @@ private fun HeroBannerCarousel(
                             JkhxLogoOrFallback(
                                 logoUrl = item.logoUrl,
                                 contentDescription = item.name,
-                                alignment = Alignment.CenterStart,
+                                alignment = if (isWideHero) Alignment.CenterStart else Alignment.Center,
                                 modifier = Modifier
-                                    .fillMaxWidth(if (isWideHero) 0.65f else 0.75f)
-                                    .heightIn(max = if (isWideHero) 72.dp else 64.dp),
+                                    .fillMaxWidth(if (isWideHero) 0.65f else 0.90f)
+                                    .heightIn(max = if (isWideHero) 72.dp else 56.dp),
                                 fallback = {
                                     Text(
                                         text = item.name,
-                                        style = MaterialTheme.typography.headlineLarge,
+                                        style = if (isWideHero) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall,
                                         color = MaterialTheme.colorScheme.onBackground,
+                                        textAlign = if (isWideHero) TextAlign.Start else TextAlign.Center,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -853,6 +855,7 @@ private fun HeroBannerCarousel(
                                     text = sub,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = semantic.subText,
+                                    textAlign = if (isWideHero) TextAlign.Start else TextAlign.Center,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

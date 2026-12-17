@@ -372,7 +372,7 @@
     <string name="settings_novel_on">Đang BẬT: Hiển thị các plugin và nội dung đọc truyện chữ (isNovel = true)</string>
     <string name="settings_novel_off">Đang TẮT: Ẩn tất cả các plugin và nội dung đọc truyện chữ (isNovel = true)</string>
     <string name="settings_tmdb_section">Siêu Dữ Liệu Phim (TMDB)</string>
-    <string name="settings_tmdb_desc">Khóa API The Movie Database dùng để làm giàu hình ảnh 4K/1080p, điểm đánh giá và dàn diễn viên qua Cloudflare Worker Proxy.</string>
+    <string name="settings_tmdb_desc">Khóa API The Movie Database dùng để làm giàu hình ảnh 4K/1080p, điểm đánh giá và dàn diễn viên.</string>
     <string name="settings_tmdb_label">TMDB API Key (v3)</string>
     <string name="settings_tmdb_placeholder">Nhập API Key TMDB…</string>
     <string name="settings_tmdb_save">Lưu API Key</string>
