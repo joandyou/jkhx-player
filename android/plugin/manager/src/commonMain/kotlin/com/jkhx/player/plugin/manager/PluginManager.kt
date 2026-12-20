@@ -51,19 +51,10 @@ class PluginManager(
     private val orderLock = PlatformLock()
     private val installedPlugins = PlatformSynchronizedMap<String, InstalledPluginRecord>()
     private val loadedPlugins = PlatformSynchronizedMap<String, LoadedPlugin>()
-    private val knownAdultPluginIds = PlatformSynchronizedMap<String, Boolean>().apply {
-        listOf("missav", "vlxx", "vsnguon", "xsub", "huangguoai", "st1", "st1work", "vnst1", "vnst1com")
-            .forEach { this[it] = true }
-    }
-    private val knownComicPluginIds = PlatformSynchronizedMap<String, Boolean>().apply {
-        listOf("nettruyen", "truyenqq").forEach { this[it] = true }
-    }
-    private val knownNovelPluginIds = PlatformSynchronizedMap<String, Boolean>().apply {
-        this["metruyenchu"] = true
-    }
-    private val knownLivePluginIds = PlatformSynchronizedMap<String, Boolean>().apply {
-        listOf("socolive", "colatv", "xoilacwf").forEach { this[it] = true }
-    }
+    private val knownAdultPluginIds = PlatformSynchronizedMap<String, Boolean>()
+    private val knownComicPluginIds = PlatformSynchronizedMap<String, Boolean>()
+    private val knownNovelPluginIds = PlatformSynchronizedMap<String, Boolean>()
+    private val knownLivePluginIds = PlatformSynchronizedMap<String, Boolean>()
 
     private val pluginOrderList = mutableListOf<String>()
     private val orderFilePath get() = PluginFileStore.joinPath(pluginsDirPath, "plugins_order.json")
@@ -779,10 +770,7 @@ class PluginManager(
     ): Boolean = isProviderVisible(pluginId, isAdultEnabled, isComicEnabled, isNovelEnabled, isLiveEnabled)
 
     fun isMovieTvProvider(pluginId: String): Boolean {
-        if (knownAdultPluginIds[pluginId] == true || knownComicPluginIds[pluginId] == true || knownNovelPluginIds[pluginId] == true || knownLivePluginIds[pluginId] == true) {
-            return false
-        }
-        val record = installedPlugins[pluginId] ?: return false
+        val record = installedPlugins[pluginId] ?: installedPlugins[pluginId.lowercase()] ?: return false
         val m = record.manifest
         if (m.isStremioAddon && !m.hasCatalogs) return false
         if (m.isAdult || m.isComic || m.isNovel || m.isLive) return false
@@ -830,6 +818,45 @@ class PluginManager(
 
     fun registerBuiltInPlugin(pluginId: String, plugin: LoadedPlugin) {
         builtInPlugins[pluginId] = plugin
+    }
+
+    fun registerExternalPlugin(
+        manifest: PluginManifest,
+        plugin: LoadedPlugin,
+        isEnabled: Boolean = true
+    ) {
+        val record = InstalledPluginRecord(
+            manifest = manifest,
+            scriptPath = "",
+            isEnabled = isEnabled
+        )
+        installedPlugins[manifest.id] = record
+        loadedPlugins[manifest.id] = plugin
+        orderLock.withLock {
+            if (!pluginOrderList.contains(manifest.id)) {
+                pluginOrderList.add(manifest.id)
+                savePluginOrder()
+            }
+        }
+        _pluginsUpdateCounter.value += 1
+    }
+
+    fun unregisterExternalPlugin(pluginId: String) {
+        installedPlugins.remove(pluginId)
+        loadedPlugins.remove(pluginId)
+        orderLock.withLock {
+            if (pluginOrderList.remove(pluginId)) {
+                savePluginOrder()
+            }
+        }
+        _pluginsUpdateCounter.value += 1
+    }
+
+    fun setExternalPluginEnabled(pluginId: String, enabled: Boolean) {
+        installedPlugins[pluginId]?.let { rec ->
+            rec.isEnabled = enabled
+            _pluginsUpdateCounter.value += 1
+        }
     }
 
     fun getBuiltInPlugin(pluginId: String): LoadedPlugin? = builtInPlugins[pluginId]

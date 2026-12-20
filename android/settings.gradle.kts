@@ -16,6 +16,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://jitpack.io")
     }
 }
 
@@ -29,5 +30,6 @@ include(":core:player")
 include(":plugin:api")
 include(":plugin:runtime")
 include(":plugin:manager")
+include(":plugin:cloudstream")
 include(":shared")
 

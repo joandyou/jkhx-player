@@ -1884,6 +1884,12 @@ fun PlayerScreen(
                     activeOnlineSubId = null; isSubtitleDisabled = false; currentSubCues = emptyList(); currentSubOffsetMs = 0L
                     customSubtitleTracks.clear(); subtitleCuesMap.clear(); stremioAddonSubsMap.clear()
                     mpvPendingStartMs = startPos
+                    val requiresOkHttpInterceptor = com.jkhx.player.core.player.ExoPlayerManager.videoInterceptorProvider?.invoke(stream.url) != null ||
+                        stream.url.contains(".internal", ignoreCase = true)
+                    if (requiresOkHttpInterceptor && activeEngine == "mpv") {
+                        exoPlayerManager.activeMpvDelegate = null
+                        activeEngine = "exoplayer"
+                    }
                     if (activeEngine == "mpv") {
                         exoPlayerManager.player.stop()
                         if (startPos > 0L) mpvView?.seekToMs(startPos)

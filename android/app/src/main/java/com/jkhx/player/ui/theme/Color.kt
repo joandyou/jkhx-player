@@ -24,6 +24,7 @@ val PluginCategoryAdult = Color(0xFFDC2626)   // Đỏ cảnh báo (18+ / Adult)
 val PluginCategoryLive = Color(0xFF059669)    // Xanh lục phát sóng trực tiếp (Live)
 val PluginCategoryComic = Color(0xFF8B5CF6)   // Tím truyện tranh (Comic)
 val PluginCategoryNovel = Color(0xFFD97706)   // Vàng hổ phách / Sepia sách (Novel / Tiểu thuyết)
+val PluginCategoryCloudStream = Color(0xFF0891B2) // Xanh ngọc CloudStream (.cs3)
 
 // 1. Sáng (Light Color Scheme)
 val LightColorScheme = lightColorScheme(

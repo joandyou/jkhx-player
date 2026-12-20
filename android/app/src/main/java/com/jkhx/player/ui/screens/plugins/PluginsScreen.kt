@@ -63,6 +63,7 @@ import com.jkhx.player.R
 import com.jkhx.player.ui.theme.AppTheme
 import com.jkhx.player.ui.theme.ShapeTokens
 import com.jkhx.player.ui.theme.PluginCategoryAdult
+import com.jkhx.player.ui.theme.PluginCategoryCloudStream
 import com.jkhx.player.ui.theme.PluginCategoryComic
 import com.jkhx.player.ui.theme.PluginCategoryLive
 import com.jkhx.player.ui.theme.PluginCategoryMovie
@@ -93,6 +94,8 @@ fun PluginsScreen() {
     val isTablet = displayMode == DeviceDisplayMode.TABLET
 
     var selectedTabIndex by remember { mutableStateOf(0) }
+    var selectedSourceType by remember { mutableStateOf(0) } // 0: JSNG Plugins, 1: Stremio Addons, 2: CloudStream (.cs3)
+    var isViewingCs3RepoDetail by remember { mutableStateOf(false) }
     var installedRecords by remember { mutableStateOf(listOf<InstalledPluginRecord>()) }
     var stremioAddons by remember { mutableStateOf<List<StremioAddonEntity>>(emptyList()) }
     var isAddingStremioAddon by remember { mutableStateOf(false) }
@@ -112,6 +115,11 @@ fun PluginsScreen() {
     var showAddStremioDialog by remember { mutableStateOf(false) }
     var newStremioUrl by remember { mutableStateOf("") }
     var addStremioError by remember { mutableStateOf<String?>(null) }
+
+    var showAddCs3RepoDialog by remember { mutableStateOf(false) }
+    var newCs3RepoUrl by remember { mutableStateOf("") }
+    var isAddingCs3Repo by remember { mutableStateOf(false) }
+    var addCs3RepoError by remember { mutableStateOf<String?>(null) }
 
     // Installing map to track loading spinner per scraper
     val installingMap = remember { mutableStateMapOf<String, Boolean>() }
@@ -228,33 +236,40 @@ fun PluginsScreen() {
             )
         },
         floatingActionButton = {
-            if (selectedTabIndex == 1) {
+            if (selectedTabIndex == 1 && !(selectedSourceType == 2 && isViewingCs3RepoDetail)) {
                 FloatingActionButton(
                     onClick = {
-                        newRepoUrl = ""
-                        addRepoError = null
-                        showAddRepoDialog = true
-                    },
-                    modifier = Modifier.padding(bottom = if (isTablet) 16.dp else 84.dp),
-                    containerColor = AccentRed,
-                    contentColor = Color.White,
-                    shape = CircleShape
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.plugins_add_repo_btn))
-                }
-            } else if (selectedTabIndex == 2) {
-                FloatingActionButton(
-                    onClick = {
-                        newStremioUrl = ""
-                        addStremioError = null
-                        showAddStremioDialog = true
+                        when (selectedSourceType) {
+                            0 -> {
+                                newRepoUrl = ""
+                                addRepoError = null
+                                showAddRepoDialog = true
+                            }
+                            1 -> {
+                                newStremioUrl = ""
+                                addStremioError = null
+                                showAddStremioDialog = true
+                            }
+                            else -> {
+                                newCs3RepoUrl = ""
+                                addCs3RepoError = null
+                                showAddCs3RepoDialog = true
+                            }
+                        }
                     },
                     modifier = Modifier.padding(bottom = if (isTablet) 16.dp else 84.dp),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = CircleShape
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.plugins_stremio_add_title))
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = when (selectedSourceType) {
+                            0 -> stringResource(R.string.plugins_add_repo_btn)
+                            1 -> stringResource(R.string.plugins_stremio_add_title)
+                            else -> stringResource(R.string.plugins_cs3_add_repo_btn)
+                        }
+                    )
                 }
             }
         }
@@ -272,15 +287,15 @@ fun PluginsScreen() {
                 )
             }
 
-            // TABS (Đã cài đặt | Kho Plugin)
+            // TABS CHÍNH (Đã cài đặt | Kho nguồn) - Gọn gàng, không rớt dòng
             TabRow(
                 selectedTabIndex = selectedTabIndex,
                 containerColor = MaterialTheme.colorScheme.background,
-                contentColor = AccentRed,
+                contentColor = MaterialTheme.colorScheme.primary,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                        color = AccentRed,
+                        color = MaterialTheme.colorScheme.primary,
                         height = 3.dp
                     )
                 },
@@ -294,29 +309,34 @@ fun PluginsScreen() {
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                Icons.Default.PushPin, 
-                                contentDescription = null, 
-                                tint = if (selectedTabIndex == 0) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant, 
+                                Icons.Default.PushPin,
+                                contentDescription = null,
+                                tint = if (selectedTabIndex == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 stringResource(R.string.plugins_tab_installed),
                                 fontWeight = FontWeight.Bold,
-                                color = if (selectedTabIndex == 0) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant
+                                maxLines = 1,
+                                softWrap = false,
+                                color = if (selectedTabIndex == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Surface(
                                 shape = CircleShape,
-                                color = if (selectedTabIndex == 0) AccentRed else MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                color = if (selectedTabIndex == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 5.dp)
+                                ) {
                                     Text(
                                         "${installedRecords.count { !it.manifest.isStremioAddon }}",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (selectedTabIndex == 0) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (selectedTabIndex == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -329,52 +349,19 @@ fun PluginsScreen() {
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                Icons.Default.Storefront, 
-                                contentDescription = null, 
-                                tint = if (selectedTabIndex == 1) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant, 
+                                Icons.Default.Storefront,
+                                contentDescription = null,
+                                tint = if (selectedTabIndex == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                stringResource(R.string.plugins_tab_store),
+                                stringResource(R.string.plugins_tab_sources),
                                 fontWeight = FontWeight.Bold,
-                                color = if (selectedTabIndex == 1) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant
+                                maxLines = 1,
+                                softWrap = false,
+                                color = if (selectedTabIndex == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                    }
-                )
-                Tab(
-                    selected = selectedTabIndex == 2,
-                    onClick = { selectedTabIndex = 2 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.CloudQueue, 
-                                contentDescription = null, 
-                                tint = if (selectedTabIndex == 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, 
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                stringResource(R.string.plugins_tab_stremio),
-                                fontWeight = FontWeight.Bold,
-                                color = if (selectedTabIndex == 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = if (selectedTabIndex == 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        "${stremioAddons.size}",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (selectedTabIndex == 2) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
                         }
                     }
                 )
@@ -423,7 +410,11 @@ fun PluginsScreen() {
                             }
                             coroutineScope.launch {
                                 try {
-                                    if (enabled) pluginManager.enablePlugin(id) else pluginManager.disablePlugin(id)
+                                    if (id.startsWith("cs3_")) {
+                                        pluginManager.setExternalPluginEnabled(id, enabled)
+                                    } else {
+                                        if (enabled) pluginManager.enablePlugin(id) else pluginManager.disablePlugin(id)
+                                    }
                                     if (id.startsWith("stremio_")) {
                                         settingsManager.clearStremioDiscoverSelection()
                                         ActiveSearchHolder.clearDiscoverCache()
@@ -443,6 +434,17 @@ fun PluginsScreen() {
                         },
                         onUninstall = { id ->
                             coroutineScope.launch {
+                                if (id.startsWith("cs3_")) {
+                                    val cs3Mgr = JkhxApplication.instance.cloudStreamManager
+                                    val match = cs3Mgr.installedPlugins.value.firstOrNull {
+                                        com.jkhx.player.plugin.cloudstream.CloudStreamPluginWrapper.makePluginId(it.internalName) == id
+                                    }
+                                    if (match != null) cs3Mgr.uninstallPlugin(match.internalName)
+                                    pluginManager.unregisterExternalPlugin(id)
+                                    statusMessage = context.getString(R.string.plugins_uninstalled_toast, id)
+                                    reloadData()
+                                    return@launch
+                                }
                                 val addonRepoUrl = installedRecords.firstOrNull { it.manifest.id == id }?.manifest?.repoUrl
                                 pluginManager.uninstallPlugin(id)
                                 if (id.startsWith("stremio_")) {
@@ -461,207 +463,272 @@ fun PluginsScreen() {
                         onOpenAddRepo = { selectedTabIndex = 1 }
                     )
                 }
-                1 -> {
-                    // TAB 1: KHO PLUGIN
-                    RepositoryStoreTab(
-                        repositories = repositoriesWithManifests,
-                        installedRecords = installedRecords,
-                        isAdultEnabled = isAdultEnabled,
-                        isComicEnabled = isComicEnabled,
-                        isNovelEnabled = isNovelEnabled,
-                        isLiveEnabled = isLiveEnabled,
-                        installingMap = installingMap,
-                        onInstallScraper = { repoUrl, scraper ->
-                            coroutineScope.launch {
-                                installingMap[scraper.id] = true
-                                try {
-                                    pluginManager.installScraper(repoUrl, scraper)
-                                    SyncManager.getInstance(context).onPluginInstalled(scraper.id)
-                                    statusMessage = context.getString(R.string.plugins_installed_success, scraper.name)
-                                    reloadData()
-                                } catch (e: Exception) {
-                                    statusMessage = context.getString(R.string.plugins_install_error, e.message ?: "")
-                                } finally {
-                                    installingMap[scraper.id] = false
-                                }
-                            }
-                        },
-                        onUninstallScraper = { scraperId ->
-                            coroutineScope.launch {
-                                pluginManager.uninstallPlugin(scraperId)
-                                SyncManager.getInstance(context).onPluginDeleted(scraperId)
-                                statusMessage = context.getString(R.string.plugins_uninstalled_toast, scraperId)
-                                reloadData()
-                            }
-                        },
-                        onRemoveRepo = { repoUrl ->
-                            coroutineScope.launch {
-                                pluginManager.removeRepository(repoUrl)
-                                SyncManager.getInstance(context).onRepositoryDeleted(repoUrl)
-                                statusMessage = context.getString(R.string.plugins_delete_repo_toast)
-                                reloadData()
-                            }
-                        },
-                        onRefreshRepo = { repoUrl ->
-                            coroutineScope.launch {
-                                refreshingRepoUrls[repoUrl] = true
-                                try {
-                                    pluginManager.addRepository(repoUrl)
-                                    statusMessage = context.getString(R.string.plugins_refresh_repo_toast)
-                                    reloadData()
-                                } catch (e: Exception) {
-                                    statusMessage = context.getString(R.string.common_error_prefix, e.message ?: "")
-                                } finally {
-                                    refreshingRepoUrls[repoUrl] = false
-                                }
-                            }
-                        },
-                        refreshingRepoUrls = refreshingRepoUrls,
-                        isRefreshingAll = isRefreshingAll,
-                        rotationAngle = rotationAngle,
-                        onOpenAddRepo = {
-                            newRepoUrl = ""
-                            addRepoError = null
-                            showAddRepoDialog = true
-                        }
-                    )
-                }
                 else -> {
-                    // TAB 2: STREMIO ADDONS
-                    StremioAddonsTab(
-                        stremioAddons = stremioAddons,
-                        isTablet = isTablet,
-                        onOpenAddAddon = {
-                            newStremioUrl = ""
-                            addStremioError = null
-                            showAddStremioDialog = true
-                        },
-                        onToggleEnabled = { url, enabled ->
-                            coroutineScope.launch {
-                                pluginManager.toggleStremioAddon(url, enabled)
-                                settingsManager.clearStremioDiscoverSelection()
-                                ActiveSearchHolder.clearDiscoverCache()
-                                SyncManager.getInstance(context).onStremioAddonToggled(url, enabled)
-                                reloadData()
-                            }
-                        },
-                        onDeleteAddon = { url ->
-                            coroutineScope.launch {
-                                pluginManager.removeStremioAddon(url)
-                                settingsManager.clearStremioDiscoverSelection()
-                                ActiveSearchHolder.clearDiscoverCache()
-                                SyncManager.getInstance(context).onStremioAddonDeleted(url)
-                                statusMessage = context.getString(R.string.plugins_stremio_deleted_toast, url)
-                                reloadData()
-                            }
-                        },
-                        onMoveOrder = { url, moveUp ->
-                            coroutineScope.launch {
-                                if (pluginManager.moveStremioAddonOrder(url, moveUp)) {
-                                    stremioAddons = pluginManager.getStremioAddons()
+                    // TAB 1: KHO NGUỒN (Segmented Bar: Plugins | Addons | CloudStream)
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val sourceTabs = listOf(
+                                    Triple(0, stringResource(R.string.plugins_tab_store), Icons.Default.Storefront),
+                                    Triple(1, "${stringResource(R.string.plugins_tab_stremio)} (${stremioAddons.size})", Icons.Default.CloudQueue),
+                                    Triple(2, stringResource(R.string.plugins_tab_cloudstream), Icons.Default.Extension)
+                                )
+                                sourceTabs.forEach { (idx, label, icon) ->
+                                    val isSelected = selectedSourceType == idx
+                                    Surface(
+                                        onClick = { selectedSourceType = idx },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                                        border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = label,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        },
-                        onPingTest = { url ->
-                            coroutineScope.launch {
-                                val client = pluginManager.getStremioClient()
-                                val res = client.checkHealth(url)
-                                stremioPingMap[url] = res
+                        }
+
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            when (selectedSourceType) {
+                                0 -> {
+                                    RepositoryStoreTab(
+                                        repositories = repositoriesWithManifests,
+                                        installedRecords = installedRecords,
+                                        isAdultEnabled = isAdultEnabled,
+                                        isComicEnabled = isComicEnabled,
+                                        isNovelEnabled = isNovelEnabled,
+                                        isLiveEnabled = isLiveEnabled,
+                                        installingMap = installingMap,
+                                        onInstallScraper = { repoUrl, scraper ->
+                                            coroutineScope.launch {
+                                                installingMap[scraper.id] = true
+                                                try {
+                                                    pluginManager.installScraper(repoUrl, scraper)
+                                                    SyncManager.getInstance(context).onPluginInstalled(scraper.id)
+                                                    statusMessage = context.getString(R.string.plugins_installed_success, scraper.name)
+                                                    reloadData()
+                                                } catch (e: Exception) {
+                                                    statusMessage = context.getString(R.string.plugins_install_error, e.message ?: "")
+                                                } finally {
+                                                    installingMap[scraper.id] = false
+                                                }
+                                            }
+                                        },
+                                        onUninstallScraper = { scraperId ->
+                                            coroutineScope.launch {
+                                                pluginManager.uninstallPlugin(scraperId)
+                                                SyncManager.getInstance(context).onPluginDeleted(scraperId)
+                                                statusMessage = context.getString(R.string.plugins_uninstalled_toast, scraperId)
+                                                reloadData()
+                                            }
+                                        },
+                                        onRemoveRepo = { repoUrl ->
+                                            coroutineScope.launch {
+                                                pluginManager.removeRepository(repoUrl)
+                                                SyncManager.getInstance(context).onRepositoryDeleted(repoUrl)
+                                                statusMessage = context.getString(R.string.plugins_delete_repo_toast)
+                                                reloadData()
+                                            }
+                                        },
+                                        onRefreshRepo = { repoUrl ->
+                                            coroutineScope.launch {
+                                                refreshingRepoUrls[repoUrl] = true
+                                                try {
+                                                    pluginManager.addRepository(repoUrl)
+                                                    statusMessage = context.getString(R.string.plugins_refresh_repo_toast)
+                                                    reloadData()
+                                                } catch (e: Exception) {
+                                                    statusMessage = context.getString(R.string.common_error_prefix, e.message ?: "")
+                                                } finally {
+                                                    refreshingRepoUrls[repoUrl] = false
+                                                }
+                                            }
+                                        },
+                                        refreshingRepoUrls = refreshingRepoUrls,
+                                        isRefreshingAll = isRefreshingAll,
+                                        rotationAngle = rotationAngle,
+                                        onOpenAddRepo = {
+                                            newRepoUrl = ""
+                                            addRepoError = null
+                                            showAddRepoDialog = true
+                                        }
+                                    )
+                                }
+                                1 -> {
+                                    StremioAddonsTab(
+                                        stremioAddons = stremioAddons,
+                                        isTablet = isTablet,
+                                        onOpenAddAddon = {
+                                            newStremioUrl = ""
+                                            addStremioError = null
+                                            showAddStremioDialog = true
+                                        },
+                                        onToggleEnabled = { url, enabled ->
+                                            coroutineScope.launch {
+                                                pluginManager.toggleStremioAddon(url, enabled)
+                                                settingsManager.clearStremioDiscoverSelection()
+                                                ActiveSearchHolder.clearDiscoverCache()
+                                                SyncManager.getInstance(context).onStremioAddonToggled(url, enabled)
+                                                reloadData()
+                                            }
+                                        },
+                                        onDeleteAddon = { url ->
+                                            coroutineScope.launch {
+                                                pluginManager.removeStremioAddon(url)
+                                                settingsManager.clearStremioDiscoverSelection()
+                                                ActiveSearchHolder.clearDiscoverCache()
+                                                SyncManager.getInstance(context).onStremioAddonDeleted(url)
+                                                statusMessage = context.getString(R.string.plugins_stremio_deleted_toast, url)
+                                                reloadData()
+                                            }
+                                        },
+                                        onMoveOrder = { url, moveUp ->
+                                            coroutineScope.launch {
+                                                if (pluginManager.moveStremioAddonOrder(url, moveUp)) {
+                                                    stremioAddons = pluginManager.getStremioAddons()
+                                                }
+                                            }
+                                        },
+                                        onPingTest = { url ->
+                                            coroutineScope.launch {
+                                                val client = pluginManager.getStremioClient()
+                                                val res = client.checkHealth(url)
+                                                stremioPingMap[url] = res
+                                            }
+                                        },
+                                        pingResults = stremioPingMap
+                                    )
+                                }
+                                else -> {
+                                    CloudStreamPluginsTab(
+                                        isTablet = isTablet,
+                                        installedRecords = installedRecords,
+                                        onOpenAddRepo = {
+                                            newCs3RepoUrl = ""
+                                            addCs3RepoError = null
+                                            showAddCs3RepoDialog = true
+                                        },
+                                        onStatusMessage = { statusMessage = it },
+                                        onPluginsChanged = { coroutineScope.launch { reloadData() } },
+                                        onViewingRepoChanged = { isViewingCs3RepoDetail = it }
+                                    )
+                                }
                             }
-                        },
-                        pingResults = stremioPingMap
-                    )
+                        }
+                    }
                 }
             }
         }
     }
 
-    // DIALOG THÊM NGUỒN PLUGIN
-    if (showAddRepoDialog) {
-        AlertDialog(
-            shape = ShapeTokens.Card,
-            onDismissRequest = {
-                if (!isAddingRepo) showAddRepoDialog = false
+    // DIALOG THÊM REPO CLOUDSTREAM (.cs3)
+    if (showAddCs3RepoDialog) {
+        AddSourceUrlDialog(
+            icon = Icons.Default.Extension,
+            title = stringResource(R.string.plugins_cs3_add_repo_btn),
+            description = stringResource(R.string.plugins_cs3_add_repo_desc),
+            url = newCs3RepoUrl,
+            onUrlChange = {
+                newCs3RepoUrl = it
+                addCs3RepoError = null
             },
-            title = {
-                Text(stringResource(R.string.plugins_add_repo_dialog_title), fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column {
-                    Text(
-                        stringResource(R.string.plugins_add_repo_dialog_desc),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(AppTheme.dimens.space10))
-                    OutlinedTextField(
-                        value = newRepoUrl,
-                        onValueChange = {
-                            newRepoUrl = it
-                            addRepoError = null
-                        },
-                        placeholder = { Text(stringResource(R.string.plugins_add_repo_input_placeholder), fontSize = 12.sp) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = false,
-                        maxLines = 3,
-                        shape = ShapeTokens.Button,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    )
-                    if (addRepoError != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(addRepoError!!, color = AccentRed, fontSize = 12.sp)
-                    }
+            placeholder = "https://.../repo.json",
+            errorMessage = addCs3RepoError,
+            isLoading = isAddingCs3Repo,
+            confirmText = stringResource(R.string.common_save),
+            onDismiss = { showAddCs3RepoDialog = false },
+            onConfirm = {
+                val cleanUrl = newCs3RepoUrl.trim()
+                if (cleanUrl.isBlank()) {
+                    addCs3RepoError = context.getString(R.string.plugins_url_empty_error)
+                    return@AddSourceUrlDialog
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val cleanUrl = newRepoUrl.trim()
-                        if (cleanUrl.isBlank()) {
-                            addRepoError = "Vui lòng nhập đường dẫn URL hợp lệ"
-                            return@Button
-                        }
-                        isAddingRepo = true
-                        addRepoError = null
-                        coroutineScope.launch {
-                            try {
-                                pluginManager.addRepository(cleanUrl)
-                                SyncManager.getInstance(context).onRepositoryAdded(cleanUrl)
-                                showAddRepoDialog = false
-                                selectedTabIndex = 1 // Chuyển ngay sang tab Kho Plugin
-                                statusMessage = context.getString(R.string.plugins_add_repo_success)
-                                reloadData()
-                            } catch (e: Exception) {
-                                addRepoError = context.getString(R.string.plugins_add_repo_error, e.message ?: "")
-                            } finally {
-                                isAddingRepo = false
-                            }
-                        }
-                    },
-                    shape = ShapeTokens.Button,
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentRed),
-                    enabled = !isAddingRepo
-                ) {
-                    if (isAddingRepo) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.common_loading), color = Color.White)
+                isAddingCs3Repo = true
+                coroutineScope.launch {
+                    val res = JkhxApplication.instance.cloudStreamManager.addRepository(cleanUrl)
+                    isAddingCs3Repo = false
+                    if (res.isSuccess) {
+                        showAddCs3RepoDialog = false
+                        statusMessage = context.getString(R.string.plugins_cs3_repo_added, res.getOrNull()?.name ?: cleanUrl)
                     } else {
-                        Text(stringResource(R.string.plugins_add_repo_confirm), color = Color.White)
+                        addCs3RepoError = res.exceptionOrNull()?.message ?: "Error"
                     }
                 }
+            }
+        )
+    }
+
+    // DIALOG THÊM NGUỒN PLUGIN JSNG
+    if (showAddRepoDialog) {
+        AddSourceUrlDialog(
+            icon = Icons.Default.Storefront,
+            title = stringResource(R.string.plugins_add_repo_dialog_title),
+            description = stringResource(R.string.plugins_add_repo_dialog_desc),
+            url = newRepoUrl,
+            onUrlChange = {
+                newRepoUrl = it
+                addRepoError = null
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { showAddRepoDialog = false },
-                    enabled = !isAddingRepo
-                ) {
-                    Text(stringResource(R.string.common_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            placeholder = stringResource(R.string.plugins_add_repo_input_placeholder),
+            errorMessage = addRepoError,
+            isLoading = isAddingRepo,
+            confirmText = stringResource(R.string.plugins_add_repo_confirm),
+            onDismiss = { showAddRepoDialog = false },
+            onConfirm = {
+                val cleanUrl = newRepoUrl.trim()
+                if (cleanUrl.isBlank()) {
+                    addRepoError = context.getString(R.string.plugins_url_empty_error)
+                    return@AddSourceUrlDialog
+                }
+                isAddingRepo = true
+                addRepoError = null
+                coroutineScope.launch {
+                    try {
+                        pluginManager.addRepository(cleanUrl)
+                        SyncManager.getInstance(context).onRepositoryAdded(cleanUrl)
+                        showAddRepoDialog = false
+                        selectedTabIndex = 1
+                        selectedSourceType = 0
+                        statusMessage = context.getString(R.string.plugins_add_repo_success)
+                        reloadData()
+                    } catch (e: Exception) {
+                        addRepoError = context.getString(R.string.plugins_add_repo_error, e.message ?: "")
+                    } finally {
+                        isAddingRepo = false
+                    }
                 }
             }
         )
@@ -669,94 +736,41 @@ fun PluginsScreen() {
 
     // DIALOG THÊM ADDON STREMIO / NUVIO
     if (showAddStremioDialog) {
-        AlertDialog(
-            shape = ShapeTokens.Card,
-            onDismissRequest = {
-                if (!isAddingStremioAddon) showAddStremioDialog = false
+        AddSourceUrlDialog(
+            icon = Icons.Default.CloudQueue,
+            title = stringResource(R.string.plugins_stremio_add_title),
+            description = stringResource(R.string.plugins_stremio_add_desc),
+            url = newStremioUrl,
+            onUrlChange = {
+                newStremioUrl = it
+                addStremioError = null
             },
-            title = {
-                Text(stringResource(R.string.plugins_stremio_add_title), fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column {
-                    Text(
-                        stringResource(R.string.plugins_stremio_add_desc),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(AppTheme.dimens.space10))
-                    OutlinedTextField(
-                        value = newStremioUrl,
-                        onValueChange = {
-                            newStremioUrl = it
-                            addStremioError = null
-                        },
-                        placeholder = { Text(stringResource(R.string.plugins_stremio_url_placeholder), fontSize = 12.sp) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = false,
-                        maxLines = 3,
-                        shape = ShapeTokens.Button,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    )
-                    if (addStremioError != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(addStremioError!!, color = AccentRed, fontSize = 12.sp)
-                    }
+            placeholder = stringResource(R.string.plugins_stremio_url_placeholder),
+            errorMessage = addStremioError,
+            isLoading = isAddingStremioAddon,
+            confirmText = stringResource(R.string.plugins_stremio_add_btn),
+            onDismiss = { showAddStremioDialog = false },
+            onConfirm = {
+                val cleanUrl = newStremioUrl.trim()
+                if (cleanUrl.isBlank()) {
+                    addStremioError = context.getString(R.string.plugins_url_empty_error)
+                    return@AddSourceUrlDialog
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val cleanUrl = newStremioUrl.trim()
-                        if (cleanUrl.isBlank()) {
-                            addStremioError = "Vui lòng nhập đường dẫn URL hợp lệ"
-                            return@Button
-                        }
-                        isAddingStremioAddon = true
-                        addStremioError = null
-                        coroutineScope.launch {
-                            try {
-                                val entity = pluginManager.installStremioAddon(cleanUrl)
-                                ActiveSearchHolder.cachedStremioAddons = emptyList()
-                                SyncManager.getInstance(context).onStremioAddonInstalled(entity.url)
-                                showAddStremioDialog = false
-                                statusMessage = context.getString(R.string.plugins_stremio_added_success, entity.name)
-                                reloadData()
-                            } catch (e: Exception) {
-                                addStremioError = context.getString(R.string.plugins_stremio_add_error, e.message ?: "")
-                            } finally {
-                                isAddingStremioAddon = false
-                            }
-                        }
-                    },
-                    shape = ShapeTokens.Button,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    enabled = !isAddingStremioAddon
-                ) {
-                    if (isAddingStremioAddon) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.common_loading))
-                    } else {
-                        Text(stringResource(R.string.plugins_stremio_add_btn))
+                isAddingStremioAddon = true
+                addStremioError = null
+                coroutineScope.launch {
+                    try {
+                        val entity = pluginManager.installStremioAddon(cleanUrl)
+                        ActiveSearchHolder.cachedStremioAddons = emptyList()
+                        SyncManager.getInstance(context).onStremioAddonInstalled(entity.url)
+                        showAddStremioDialog = false
+                        statusMessage = context.getString(R.string.plugins_stremio_added_success, entity.name)
+                        reloadData()
+                    } catch (e: Exception) {
+                        addStremioError = context.getString(R.string.plugins_stremio_add_error, e.message ?: "")
+                    } finally {
+                        isAddingStremioAddon = false
                     }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showAddStremioDialog = false },
-                    enabled = !isAddingStremioAddon
-                ) {
-                    Text(stringResource(R.string.common_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -782,6 +796,8 @@ private fun InstalledPluginsTab(
     onUninstall: (id: String) -> Unit,
     onOpenAddRepo: () -> Unit
 ) {
+    var selectedInstalledGroup by rememberSaveable { mutableStateOf(0) } // 0: JSNG Plugins, 1: CloudStream (.cs3)
+
     val visibleRecords = remember(installedRecords, isAdultEnabled, isComicEnabled, isNovelEnabled, isLiveEnabled) {
         installedRecords.filter {
             !it.manifest.isStremioAddon &&
@@ -791,9 +807,19 @@ private fun InstalledPluginsTab(
             (isLiveEnabled || (!it.manifest.isLive && it.manifest.categoryType != "live"))
         }
     }
-    val filteredRecords = remember(visibleRecords, searchQuery) {
-        if (searchQuery.isBlank()) visibleRecords
-        else visibleRecords.filter {
+    val jsngCount = remember(visibleRecords) { visibleRecords.count { !it.manifest.id.startsWith("cs3_") } }
+    val cs3Count = remember(visibleRecords) { visibleRecords.count { it.manifest.id.startsWith("cs3_") } }
+
+    val groupRecords = remember(visibleRecords, selectedInstalledGroup) {
+        if (selectedInstalledGroup == 0) {
+            visibleRecords.filter { !it.manifest.id.startsWith("cs3_") }
+        } else {
+            visibleRecords.filter { it.manifest.id.startsWith("cs3_") }
+        }
+    }
+    val filteredRecords = remember(groupRecords, searchQuery) {
+        if (searchQuery.isBlank()) groupRecords
+        else groupRecords.filter {
             it.manifest.name.contains(searchQuery, ignoreCase = true) ||
             it.manifest.id.contains(searchQuery, ignoreCase = true)
         }
@@ -804,6 +830,60 @@ private fun InstalledPluginsTab(
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
+        // Segmented bar tách nhóm Plugins JSNG | CloudStream
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val installedGroups = listOf(
+                    Triple(0, "${stringResource(R.string.plugins_tab_store)} ($jsngCount)", Icons.Default.Code),
+                    Triple(1, "${stringResource(R.string.plugins_tab_cloudstream)} ($cs3Count)", Icons.Default.Extension)
+                )
+                installedGroups.forEach { (idx, label, icon) ->
+                    val isSelected = selectedInstalledGroup == idx
+                    Surface(
+                        onClick = { selectedInstalledGroup = idx },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                        border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
         // Search bar
         OutlinedTextField(
             value = searchQuery,
@@ -929,10 +1009,14 @@ private fun InstalledPluginCard(
     onUninstall: () -> Unit
 ) {
     val manifest = record.manifest
+    val isCs3 = manifest.id.startsWith("cs3_")
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
 
     val pluginManager = JkhxApplication.instance.pluginManager
+    val cloudStreamManager = remember { JkhxApplication.instance.cloudStreamManager }
+    val cs3SettingsKeys by cloudStreamManager.settingsCapableKeys.collectAsState()
+    val hasCs3Settings = isCs3 && cs3SettingsKeys.contains(manifest.id.trim().lowercase())
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     var isCheckingDomain by remember { mutableStateOf(false) }
@@ -1013,6 +1097,21 @@ private fun InstalledPluginCard(
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                 )
                             }
+                        } else if (isCs3) {
+                            Surface(
+                                color = PluginCategoryCloudStream,
+                                shape = ShapeTokens.Badge
+                            ) {
+                                Text(
+                                    text = "CS3",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
                         } else {
                             Surface(
                                 color = Color(0xFF00897B),
@@ -1029,12 +1128,15 @@ private fun InstalledPluginCard(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        PluginTypeBadge(categoryType = manifest.categoryType)
+                        if (!isCs3) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            PluginTypeBadge(categoryType = manifest.categoryType)
+                        }
                     }
                     Spacer(modifier = Modifier.height(1.dp))
+                    val versionLabel = if (manifest.version.startsWith("v", ignoreCase = true)) manifest.version else "v${manifest.version}"
                     Text(
-                        text = "v${manifest.version} • ${manifest.displayTypeLabel}",
+                        text = "$versionLabel • ${manifest.displayTypeLabel}",
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1109,17 +1211,32 @@ private fun InstalledPluginCard(
                     }
                 }
 
-                // Nút Cài Đặt Plugin (Settings)
-                IconButton(
-                    onClick = { showSettingsDialog = true },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = stringResource(R.string.plugins_settings_title),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
+                // Nút Cài Đặt Plugin (Settings / CloudStream openSettings)
+                if (!isCs3 || hasCs3Settings) {
+                    IconButton(
+                        onClick = {
+                            if (isCs3) {
+                                val res = cloudStreamManager.openPluginSettings(manifest.id, context)
+                                if (res.isFailure) {
+                                    Toast.makeText(
+                                        context,
+                                        res.exceptionOrNull()?.message ?: "Error",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            } else {
+                                showSettingsDialog = true
+                            }
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isCs3) Icons.Default.Tune else Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.plugins_settings_title),
+                            tint = if (isCs3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 // Cụm Nút Xóa
@@ -1152,35 +1269,37 @@ private fun InstalledPluginCard(
                 )
             }
 
-            // Dòng hiển thị Domain đầy đủ chiều rộng
-            val activeDomain = record.customDomain?.takeIf { it.isNotBlank() }
-                ?: manifest.defaultDomain?.takeIf { it.isNotBlank() }
-                ?: stringResource(R.string.plugins_health_no_domain)
+            // Dòng hiển thị Domain đầy đủ chiều rộng (chỉ áp dụng cho plugin JSNG)
+            if (!isCs3) {
+                val activeDomain = record.customDomain?.takeIf { it.isNotBlank() }
+                    ?: manifest.defaultDomain?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.plugins_health_no_domain)
 
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(ShapeTokens.Chip)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Icon(
-                    Icons.Default.Language,
-                    contentDescription = null,
-                    tint = if (record.customDomain != null) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.plugins_domain_label, activeDomain),
-                    fontSize = 11.5.sp,
-                    color = if (record.customDomain != null) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ShapeTokens.Chip)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Language,
+                        contentDescription = null,
+                        tint = if (record.customDomain != null) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.plugins_domain_label, activeDomain),
+                        fontSize = 11.5.sp,
+                        color = if (record.customDomain != null) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             domainCheckResult?.let { (isAlive, msg) ->
@@ -1768,6 +1887,22 @@ private fun RepositoryStoreTab(
             }
         }
     } else {
+        val allVisibleScrapers = remember(repositories, isAdultEnabled, isComicEnabled, isNovelEnabled, isLiveEnabled) {
+            repositories.flatMap { (_, m) -> m.allScrapers }.distinctBy { it.id }.filter { s ->
+                (isAdultEnabled || (!s.isAdult && s.categoryType != "adult")) &&
+                (isComicEnabled || (!s.isComic && s.categoryType != "comic")) &&
+                (isNovelEnabled || (!s.isNovel && s.categoryType != "novel")) &&
+                (isLiveEnabled || (!s.isLive && s.categoryType != "live"))
+            }
+        }
+        val jsngDownloaded = remember(allVisibleScrapers, installedMap) {
+            allVisibleScrapers.count { installedMap[it.id]?.isEnabled == true }
+        }
+        val jsngDisabled = remember(allVisibleScrapers, installedMap) {
+            allVisibleScrapers.count { installedMap[it.id]?.isEnabled == false }
+        }
+        val jsngNotDownloaded = (allVisibleScrapers.size - jsngDownloaded - jsngDisabled).coerceAtLeast(0)
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -1775,6 +1910,19 @@ private fun RepositoryStoreTab(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(bottom = if (LocalConfiguration.current.screenWidthDp >= 600) 96.dp else 170.dp)
         ) {
+            if (allVisibleScrapers.isNotEmpty()) {
+                item(key = "jsng_repo_summary") {
+                    RepoSummaryBar(
+                        title = stringResource(R.string.plugins_summary_title),
+                        primaryLabel = stringResource(R.string.plugins_summary_downloaded),
+                        primaryCount = jsngDownloaded,
+                        secondaryLabel = stringResource(R.string.plugins_summary_disabled),
+                        secondaryCount = jsngDisabled,
+                        tertiaryLabel = stringResource(R.string.plugins_summary_not_downloaded),
+                        tertiaryCount = jsngNotDownloaded
+                    )
+                }
+            }
             items(repositories, key = { it.first.url }) { (entity, manifest) ->
                 val isRepoRefreshing = (refreshingRepoUrls[entity.url] == true) || isRefreshingAll
                 RepositorySectionCard(
@@ -2103,6 +2251,9 @@ private fun StremioAddonsTab(
         }
     }
 
+    val addonEnabledCount = remember(stremioAddons) { stremioAddons.count { it.isEnabled } }
+    val addonDisabledCount = remember(stremioAddons) { stremioAddons.count { !it.isEnabled } }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -2110,6 +2261,20 @@ private fun StremioAddonsTab(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(bottom = if (isTablet) 96.dp else 170.dp)
     ) {
+        if (stremioAddons.isNotEmpty()) {
+            item(key = "stremio_repo_summary") {
+                RepoSummaryBar(
+                    title = stringResource(R.string.plugins_summary_title),
+                    primaryLabel = stringResource(R.string.plugins_summary_enabled),
+                    primaryCount = addonEnabledCount,
+                    secondaryLabel = stringResource(R.string.plugins_summary_disabled),
+                    secondaryCount = addonDisabledCount,
+                    tertiaryLabel = stringResource(R.string.plugins_summary_total),
+                    tertiaryCount = stremioAddons.size,
+                    includeTertiaryInProgress = false
+                )
+            }
+        }
         // Danh sách Addon đã cài đặt hoặc Empty State
         if (stremioAddons.isEmpty()) {
             item {

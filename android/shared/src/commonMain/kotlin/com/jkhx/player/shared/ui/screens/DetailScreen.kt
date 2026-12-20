@@ -31,8 +31,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -118,6 +120,12 @@ fun DetailScreen(
     var selectedServerIdx by remember { mutableStateOf(0) }
     var reversedEpisodes by remember { mutableStateOf(false) }
     var expandedSynopsis by remember { mutableStateOf(false) }
+    var chapterGridMode by remember(providerId, slug) {
+        mutableStateOf(pluginManager.isComicProvider(providerId) && !pluginManager.isNovelProvider(providerId))
+    }
+    var selectedChapterRangeIdx by remember(providerId, slug, reversedEpisodes, selectedServerIdx) {
+        mutableStateOf(0)
+    }
 
     fun loadDetail(forceRefresh: Boolean = false) {
         scope.launch {
@@ -643,8 +651,21 @@ fun DetailScreen(
                     }
                 }
 
-                // Servers & Episodes
+                // Servers & Episodes / Chapters
                 item {
+                    val isReadingDetail = isReadingContent || d.type == "comic" || d.type == "novel"
+                    val chapterStep = if (episodeList.size > 500) 100 else 50
+                    val useRanges = isReadingDetail && episodeList.size > 50
+                    val rangeCount = if (useRanges) (episodeList.size + chapterStep - 1) / chapterStep else 1
+                    val safeRangeIdx = selectedChapterRangeIdx.coerceIn(0, (rangeCount - 1).coerceAtLeast(0))
+                    val displayedEpisodeList = if (useRanges) {
+                        val start = safeRangeIdx * chapterStep
+                        val end = (start + chapterStep).coerceAtMost(episodeList.size)
+                        if (start < end) episodeList.subList(start, end) else episodeList
+                    } else {
+                        episodeList
+                    }
+
                     Column(
                         modifier = Modifier.padding(horizontal = dimens.space16),
                         verticalArrangement = Arrangement.spacedBy(dimens.space8)
@@ -654,12 +675,26 @@ fun DetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(strings.episodesSection, style = MaterialTheme.typography.titleMedium)
-                            if (episodeList.size > 1) {
-                                TextButton(onClick = { reversedEpisodes = !reversedEpisodes }) {
-                                    Icon(Icons.Default.SwapVert, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(strings.reverseOrder)
+                            Text(
+                                text = if (isReadingDetail) "${strings.chaptersSection} (${episodeList.size})" else strings.episodesSection,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isReadingDetail && episodeList.size > 1) {
+                                    IconButton(onClick = { chapterGridMode = !chapterGridMode }) {
+                                        Icon(
+                                            imageVector = if (chapterGridMode) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.Default.GridView,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                if (episodeList.size > 1) {
+                                    TextButton(onClick = { reversedEpisodes = !reversedEpisodes }) {
+                                        Icon(Icons.Default.SwapVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(strings.reverseOrder)
+                                    }
                                 }
                             }
                         }
@@ -676,14 +711,87 @@ fun DetailScreen(
                             }
                         }
 
+                        if (useRanges) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(dimens.space8)) {
+                                items(rangeCount) { rIdx ->
+                                    val startIdx = rIdx * chapterStep
+                                    val endIdx = ((rIdx + 1) * chapterStep).coerceAtMost(episodeList.size) - 1
+                                    val label = if (reversedEpisodes) {
+                                        "${episodeList.size - startIdx}–${episodeList.size - endIdx}"
+                                    } else {
+                                        "${startIdx + 1}–${endIdx + 1}"
+                                    }
+                                    FilterChip(
+                                        selected = rIdx == safeRangeIdx,
+                                        onClick = { selectedChapterRangeIdx = rIdx },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                        }
+
                         if (episodeList.isEmpty()) {
                             Text(strings.noEpisodes, style = MaterialTheme.typography.bodyMedium, color = semantic.subText)
+                        } else if (isReadingDetail && !chapterGridMode) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                displayedEpisodeList.forEachIndexed { localIdx, ep ->
+                                    val chNum = if (reversedEpisodes) {
+                                        episodeList.size - (safeRangeIdx * chapterStep + localIdx)
+                                    } else {
+                                        safeRangeIdx * chapterStep + localIdx + 1
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                currentServer?.let { srv -> onSelectEpisode(d, srv, ep) }
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                text = "#$chNum",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = ep.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         } else {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(dimens.space8),
                                 verticalArrangement = Arrangement.spacedBy(dimens.space8)
                             ) {
-                                episodeList.forEach { ep ->
+                                displayedEpisodeList.forEachIndexed { localIdx, ep ->
+                                    val label = if (isReadingDetail) {
+                                        val chNum = if (reversedEpisodes) {
+                                            episodeList.size - (safeRangeIdx * chapterStep + localIdx)
+                                        } else {
+                                            safeRangeIdx * chapterStep + localIdx + 1
+                                        }
+                                        val match = Regex("""(?:chương|chap(?:ter)?|tập|c\.?)\s*([0-9]+(?:\.[0-9]+)?)""", RegexOption.IGNORE_CASE).find(ep.name)
+                                        if (match != null) "Ch. ${match.groupValues[1]}" else "Ch. $chNum"
+                                    } else {
+                                        ep.name
+                                    }
                                     Surface(
                                         shape = ShapeTokens.Chip,
                                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -694,7 +802,7 @@ fun DetailScreen(
                                             }
                                     ) {
                                         Text(
-                                            text = ep.name,
+                                            text = label,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = dimens.space12, vertical = dimens.space8)

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
@@ -103,9 +104,14 @@ fun MovieDetailContent(
     isEpisodeSortDescending: Boolean,
     onToggleEpisodeSort: () -> Unit,
     listState: LazyListState,
+    isComic: Boolean = false,
+    isNovel: Boolean = false,
+    isLive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isReadingContent = isComic || isNovel
+    val ctaIcon = if (isReadingContent) Icons.AutoMirrored.Filled.MenuBook else Icons.Default.PlayArrow
 
     // 1. Phân giải danh sách máy chủ (servers) - Mặc định sử dụng server đầu tiên
     val currentServer = detail.episodes.firstOrNull()
@@ -180,6 +186,39 @@ fun MovieDetailContent(
     val firstEpisode = displayedEpisodes.firstOrNull() ?: allEpisodes.firstOrNull()
     val primaryEpisode = resumeEpisode ?: firstEpisode
 
+    // Phân cụm dải chương (50 hoặc 100 chương/nhóm) & chuyển chế độ Danh sách gọn / Lưới ô số cho Truyện & Tiểu thuyết
+    var isChapterGridMode by rememberSaveable(detail.slug, isComic, isNovel) {
+        mutableStateOf(isComic && !isNovel)
+    }
+    val chapterRangeStep = if (displayedEpisodes.size > 500) 100 else 50
+    val useChapterRanges = isReadingContent && episodeSearchQuery.isBlank() && displayedEpisodes.size > 50
+    val chapterRangeCount = remember(displayedEpisodes.size, chapterRangeStep, useChapterRanges) {
+        if (!useChapterRanges) 1 else (displayedEpisodes.size + chapterRangeStep - 1) / chapterRangeStep
+    }
+    var selectedChapterRangeIndex by rememberSaveable(detail.slug, isEpisodeSortDescending) {
+        mutableIntStateOf(0)
+    }
+    LaunchedEffect(detail.slug, resumeEpisode?.id, isEpisodeSortDescending, chapterRangeCount) {
+        if (useChapterRanges && resumeEpisode != null) {
+            val idxInDisplayed = displayedEpisodes.indexOfFirst { it.id == resumeEpisode.id }
+            if (idxInDisplayed >= 0) {
+                selectedChapterRangeIndex = (idxInDisplayed / chapterRangeStep).coerceIn(0, chapterRangeCount - 1)
+            }
+        } else if (selectedChapterRangeIndex >= chapterRangeCount) {
+            selectedChapterRangeIndex = 0
+        }
+    }
+    val visibleChapterEpisodes = remember(displayedEpisodes, useChapterRanges, selectedChapterRangeIndex, chapterRangeStep) {
+        if (!useChapterRanges) {
+            displayedEpisodes
+        } else {
+            val safeIdx = selectedChapterRangeIndex.coerceIn(0, (chapterRangeCount - 1).coerceAtLeast(0))
+            val start = safeIdx * chapterRangeStep
+            val end = (start + chapterRangeStep).coerceAtMost(displayedEpisodes.size)
+            if (start < end) displayedEpisodes.subList(start, end) else displayedEpisodes
+        }
+    }
+
     // Hiệu ứng xoay icon Reload
     val rotationAnimatable = remember { androidx.compose.animation.core.Animatable(0f) }
     val rotationAngle by rotationAnimatable.asState()
@@ -253,7 +292,9 @@ fun MovieDetailContent(
                 val dur = watchHistory?.durationMs ?: 0L
                 val percent = if (dur > 0L) ((pos.toFloat() / dur.toFloat()) * 100).toInt().coerceIn(0, 100) else 0
 
-                if (isSeries) {
+                if (isReadingContent) {
+                    "${stringResource(R.string.detail_read_short)} • ${resumeEpisode!!.name}"
+                } else if (isSeries) {
                     val sNum = resumeEpisode!!.season ?: 1
                     val epNum = resumeEpisode.number ?: 1
                     if (percent in 1..99) {
@@ -271,7 +312,7 @@ fun MovieDetailContent(
                     }
                 }
             } else {
-                stringResource(R.string.detail_watch_short)
+                stringResource(if (isReadingContent) R.string.detail_read_short else R.string.detail_watch_short)
             }
 
             val onPlayClick: () -> Unit = {
@@ -692,7 +733,7 @@ fun MovieDetailContent(
                                             .tvFocusableItem(cornerRadius = 24.dp, focusedScale = 1.03f)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.PlayArrow,
+                                            imageVector = ctaIcon,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.size(20.dp)
@@ -768,20 +809,22 @@ fun MovieDetailContent(
                     )
                 }
 
-                // Phân loại / Chất lượng (TV-MA / 1080p / HD)
-                val qualityTag = detail.quality ?: "HD"
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                ) {
-                    Text(
-                        text = qualityTag,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                // Phân loại / Chất lượng (TV-MA / 1080p / HD) - Ẩn badge HD mặc định đối với Truyện / Tiểu thuyết
+                val qualityTag = detail.quality?.takeIf { it.isNotBlank() } ?: if (isReadingContent) null else "HD"
+                if (qualityTag != null && !(isReadingContent && qualityTag.equals("HD", ignoreCase = true))) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                    ) {
+                        Text(
+                            text = qualityTag,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
 
                 // Điểm đánh giá IMDb / TMDB dạng Badge vàng
@@ -1002,8 +1045,8 @@ fun MovieDetailContent(
         // 8. ĐÁY MÀN HÌNH: CÁC MÙA & DANH SÁCH CARD TẬP PHIM (NUVIO EPISODE CARDS)
         // =========================================================================
         if (allEpisodes.isNotEmpty()) {
-            // Header Các Mùa (nếu là Series)
-            if (isSeries && seasonGroups.isNotEmpty()) {
+            // Header Các Mùa (nếu là Series phim, không hiện cho Truyện / Live khi chỉ có 1 nhóm)
+            if (isSeries && !isReadingContent && !isLive && seasonGroups.isNotEmpty()) {
                 item(key = "movie_seasons_header") {
                     Column(
                         modifier = Modifier
@@ -1068,7 +1111,11 @@ fun MovieDetailContent(
                         },
                         shownCount = displayedEpisodes.size,
                         totalCount = currentSeasonEpisodes.size,
-                        seasonLabel = activeSeasonGroup?.seasonLabel ?: stringResource(R.string.detail_season_n, 1),
+                        seasonLabel = if (isReadingContent) {
+                            stringResource(R.string.detail_chapter_list)
+                        } else {
+                            activeSeasonGroup?.seasonLabel ?: stringResource(R.string.detail_season_n, 1)
+                        },
                         episodes = currentSeasonEpisodes,
                         isWatched = { ep ->
                             watchHistory?.let { h ->
@@ -1076,12 +1123,25 @@ fun MovieDetailContent(
                             } ?: false
                         },
                         upNextEpisodeId = resumeEpisode?.id ?: firstEpisode?.id,
+                        isReadingContent = isReadingContent,
+                        isGridMode = isChapterGridMode,
+                        onToggleViewMode = if (isReadingContent) {
+                            { isChapterGridMode = !isChapterGridMode }
+                        } else null,
                         onGoToEpisode = { targetEp ->
                             coroutineScope.launch {
                                 val epIndex = displayedEpisodes.indexOf(targetEp)
                                 if (epIndex >= 0) {
-                                    val baseIndex = 5 + (if (castList.isNotEmpty()) 1 else 0) + (if (isSeries && seasonGroups.isNotEmpty()) 1 else 0) + 1
-                                    listState.animateScrollToItem((baseIndex + epIndex).coerceAtLeast(0))
+                                    if (useChapterRanges) {
+                                        selectedChapterRangeIndex = (epIndex / chapterRangeStep).coerceIn(0, chapterRangeCount - 1)
+                                    }
+                                    val localIdx = if (useChapterRanges) epIndex % chapterRangeStep else epIndex
+                                    val gridCols = if (viewportWidth >= 600.dp) 5 else 3
+                                    val scrollRowOffset = if (isReadingContent && isChapterGridMode) localIdx / gridCols else localIdx
+                                    val baseIndex = 5 + (if (castList.isNotEmpty()) 1 else 0) +
+                                        (if (isSeries && !isReadingContent && !isLive && seasonGroups.isNotEmpty()) 1 else 0) +
+                                        (if (useChapterRanges) 1 else 0) + 1
+                                    listState.animateScrollToItem((baseIndex + scrollRowOffset).coerceAtLeast(0))
                                     highlightedEpisodeId = targetEp.id
                                     kotlinx.coroutines.delay(1600L)
                                     if (highlightedEpisodeId == targetEp.id) highlightedEpisodeId = null
@@ -1089,6 +1149,48 @@ fun MovieDetailContent(
                             }
                         }
                     )
+                }
+
+                // Dải Pill Chips phân cụm chương (50 hoặc 100 chương/nhóm) cho Truyện / Tiểu thuyết dài
+                if (useChapterRanges) {
+                    item(key = "reading_chapter_range_chips") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(chapterRangeCount) { rangeIdx ->
+                                val startIdx = rangeIdx * chapterRangeStep
+                                val endIdx = ((rangeIdx + 1) * chapterRangeStep).coerceAtMost(displayedEpisodes.size) - 1
+                                val totalSize = displayedEpisodes.size
+                                val label = if (isEpisodeSortDescending) {
+                                    "${totalSize - startIdx}–${totalSize - endIdx}"
+                                } else {
+                                    "${startIdx + 1}–${endIdx + 1}"
+                                }
+                                val isSelected = rangeIdx == selectedChapterRangeIndex
+                                Surface(
+                                    onClick = { selectedChapterRangeIndex = rangeIdx },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                    )
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Giao diện khi tìm kiếm không có tập nào khớp
@@ -1102,36 +1204,95 @@ fun MovieDetailContent(
                 }
             }
 
-            // Danh sách các Card Tập Phim chuẩn Nuvio
-            itemsIndexed(
-                items = displayedEpisodes,
-                key = { index, ep -> "${currentServer.serverName}_${ep.id}_${ep.slug}_$index" }
-            ) { displayIndex, episode ->
-                val actualIndex = allEpisodes.indexOf(episode).coerceAtLeast(0)
-                val isCurrentPlaying = watchHistory?.lastEpisodeId == episode.id ||
-                    watchHistory?.lastEpisodeName == episode.name
-                val isHighlighted = highlightedEpisodeId == episode.id
-
-                val watchProgressRatio = remember(watchHistory, isCurrentPlaying) {
-                    if (isCurrentPlaying && (watchHistory?.durationMs ?: 0L) > 0L) {
-                        (watchHistory?.positionMs?.toFloat() ?: 0f) / (watchHistory?.durationMs?.toFloat() ?: 1f)
-                    } else 0f
-                }
-
-                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    MovieEpisodeCardItem(
-                        detail = detail,
-                        episode = episode,
-                        seasonNumber = activeSeasonGroup?.seasonNumber ?: 1,
-                        actualIndex = actualIndex,
-                        isSeries = isSeries,
-                        isCurrentPlaying = isCurrentPlaying,
-                        isHighlighted = isHighlighted,
-                        watchProgressRatio = watchProgressRatio,
-                        onClick = {
-                            onPlayEpisode(currentServer, actualIndex, episode, isEpisodeSortDescending)
+            if (isReadingContent) {
+                if (isChapterGridMode) {
+                    val gridColumns = if (viewportWidth >= 600.dp) 5 else 3
+                    val chapterRows = visibleChapterEpisodes.chunked(gridColumns)
+                    itemsIndexed(
+                        items = chapterRows,
+                        key = { rowIdx, row -> "chapter_grid_row_${selectedChapterRangeIndex}_${rowIdx}_${row.firstOrNull()?.id}" }
+                    ) { _, rowEpisodes ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowEpisodes.forEach { episode ->
+                                val actualIndex = allEpisodes.indexOf(episode).coerceAtLeast(0)
+                                val isCurrentPlaying = watchHistory?.lastEpisodeId == episode.id ||
+                                    watchHistory?.lastEpisodeName == episode.name
+                                val isHighlighted = highlightedEpisodeId == episode.id
+                                CompactChapterGridCell(
+                                    chapterNumber = actualIndex + 1,
+                                    episode = episode,
+                                    isCurrentReading = isCurrentPlaying,
+                                    isHighlighted = isHighlighted,
+                                    onClick = {
+                                        onPlayEpisode(currentServer, actualIndex, episode, isEpisodeSortDescending)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(gridColumns - rowEpisodes.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
-                    )
+                    }
+                } else {
+                    itemsIndexed(
+                        items = visibleChapterEpisodes,
+                        key = { index, ep -> "chapter_list_${selectedChapterRangeIndex}_${ep.id}_${ep.slug}_$index" }
+                    ) { _, episode ->
+                        val actualIndex = allEpisodes.indexOf(episode).coerceAtLeast(0)
+                        val isCurrentPlaying = watchHistory?.lastEpisodeId == episode.id ||
+                            watchHistory?.lastEpisodeName == episode.name
+                        val isHighlighted = highlightedEpisodeId == episode.id
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp)) {
+                            CompactChapterListItem(
+                                chapterNumber = actualIndex + 1,
+                                episode = episode,
+                                isCurrentReading = isCurrentPlaying,
+                                isHighlighted = isHighlighted,
+                                onClick = {
+                                    onPlayEpisode(currentServer, actualIndex, episode, isEpisodeSortDescending)
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Danh sách các Card Tập Phim chuẩn Nuvio
+                itemsIndexed(
+                    items = displayedEpisodes,
+                    key = { index, ep -> "${currentServer.serverName}_${ep.id}_${ep.slug}_$index" }
+                ) { displayIndex, episode ->
+                    val actualIndex = allEpisodes.indexOf(episode).coerceAtLeast(0)
+                    val isCurrentPlaying = watchHistory?.lastEpisodeId == episode.id ||
+                        watchHistory?.lastEpisodeName == episode.name
+                    val isHighlighted = highlightedEpisodeId == episode.id
+
+                    val watchProgressRatio = remember(watchHistory, isCurrentPlaying) {
+                        if (isCurrentPlaying && (watchHistory?.durationMs ?: 0L) > 0L) {
+                            (watchHistory?.positionMs?.toFloat() ?: 0f) / (watchHistory?.durationMs?.toFloat() ?: 1f)
+                        } else 0f
+                    }
+
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        MovieEpisodeCardItem(
+                            detail = detail,
+                            episode = episode,
+                            seasonNumber = activeSeasonGroup?.seasonNumber ?: 1,
+                            actualIndex = actualIndex,
+                            isSeries = isSeries,
+                            isCurrentPlaying = isCurrentPlaying,
+                            isHighlighted = isHighlighted,
+                            watchProgressRatio = watchProgressRatio,
+                            onClick = {
+                                onPlayEpisode(currentServer, actualIndex, episode, isEpisodeSortDescending)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -1703,6 +1864,138 @@ private fun DetailActionCircleButton(
                 modifier = Modifier
                     .size(20.dp)
                     .rotate(iconRotation)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactChapterListItem(
+    chapterNumber: Int,
+    episode: EpisodeData,
+    isCurrentReading: Boolean,
+    isHighlighted: Boolean,
+    onClick: () -> Unit
+) {
+    val active = isCurrentReading || isHighlighted
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (active) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
+        },
+        border = BorderStroke(
+            width = if (active) 1.2.dp else 0.75.dp,
+            color = if (active) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .tvFocusableItem(cornerRadius = 10.dp, focusedScale = 1.02f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+            ) {
+                Text(
+                    text = "#$chapterNumber",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+            }
+
+            Text(
+                text = episode.name.trim().ifBlank { "Chương $chapterNumber" },
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            if (isCurrentReading) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primary
+                ) {
+                    Text(
+                        text = stringResource(R.string.chapter_reading_badge),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactChapterGridCell(
+    chapterNumber: Int,
+    episode: EpisodeData,
+    isCurrentReading: Boolean,
+    isHighlighted: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val active = isCurrentReading || isHighlighted
+    val shortLabel = remember(episode.name, chapterNumber) {
+        val raw = episode.name.trim()
+        val match = Regex("""(?:chương|chap(?:ter)?|tập|c\.?)\s*([0-9]+(?:\.[0-9]+)?)""", RegexOption.IGNORE_CASE).find(raw)
+        if (match != null) "Ch. ${match.groupValues[1]}" else "Ch. $chapterNumber"
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (active) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+        },
+        border = BorderStroke(
+            width = if (active) 1.2.dp else 0.75.dp,
+            color = if (active) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+            }
+        ),
+        modifier = modifier
+            .height(42.dp)
+            .tvFocusableItem(cornerRadius = 10.dp, focusedScale = 1.04f)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp)
+        ) {
+            Text(
+                text = shortLabel,
+                fontSize = 12.5.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
         }
     }

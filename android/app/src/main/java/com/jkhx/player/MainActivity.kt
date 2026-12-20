@@ -2,7 +2,7 @@ package com.jkhx.player
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -106,8 +106,9 @@ import kotlinx.coroutines.withContext
 
 val LocalPipMode = compositionLocalOf { false }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private val _isInPipMode = mutableStateOf(false)
+    private val _openPluginsTrigger = mutableStateOf(0)
 
     override fun attachBaseContext(newBase: Context) {
         val settingsManager = com.jkhx.player.settings.SettingsManager.getInstance(newBase)
@@ -126,6 +127,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.lagradost.cloudstream3.CommonActivity.activity = this
         com.jkhx.player.sync.SyncManager.getInstance(this).triggerAutoPullSync()
     }
 
@@ -155,7 +157,10 @@ class MainActivity : ComponentActivity() {
                     LocalPipMode provides _isInPipMode.value
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        MainAppNavigation(displayMode = displayMode)
+                        MainAppNavigation(
+                            displayMode = displayMode,
+                            openPluginsTrigger = _openPluginsTrigger.value
+                        )
                         WelcomeSplashOverlay()
                     }
                 }
@@ -186,6 +191,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLink(intent: Intent?) {
+        if (intent?.getBooleanExtra(com.jkhx.player.plugin.PluginUpdateNotifier.EXTRA_OPEN_PLUGINS, false) == true) {
+            intent.removeExtra(com.jkhx.player.plugin.PluginUpdateNotifier.EXTRA_OPEN_PLUGINS)
+            _openPluginsTrigger.value += 1
+        }
         val uri = intent?.data ?: return
         try {
             if (uri.scheme == "jkhx" && uri.host == "plugin" && uri.path?.startsWith("/auth") == true) {
@@ -289,10 +298,25 @@ object HomeRefreshNotifier {
 }
 
 @Composable
-fun MainAppNavigation(displayMode: DeviceDisplayMode = DeviceDisplayMode.MOBILE) {
+fun MainAppNavigation(
+    displayMode: DeviceDisplayMode = DeviceDisplayMode.MOBILE,
+    openPluginsTrigger: Int = 0
+) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination?.route
+
+    LaunchedEffect(openPluginsTrigger) {
+        if (openPluginsTrigger > 0 && currentDestination != Screen.Plugins.route) {
+            navController.navigate(Screen.Plugins.route) {
+                popUpTo(navController.graph.startDestinationId) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     // Chỉ hiện thanh điều hướng ở 5 màn hình chính
     val showNav = currentDestination in listOf(

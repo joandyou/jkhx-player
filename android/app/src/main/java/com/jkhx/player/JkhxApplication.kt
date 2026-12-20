@@ -150,6 +150,7 @@ class JkhxApplication : Application(), ImageLoaderFactory {
         private set
 
     lateinit var pluginManager: PluginManager
+    lateinit var cloudStreamManager: com.jkhx.player.plugin.cloudstream.CloudStreamManager
         private set
 
     lateinit var settingsManager: com.jkhx.player.settings.SettingsManager
@@ -233,11 +234,25 @@ class JkhxApplication : Application(), ImageLoaderFactory {
             localLibraryDao = database.localLibraryDao()
         )
         pluginManager.registerBuiltInPlugin("local", localMediaPlugin)
+        cloudStreamManager = com.jkhx.player.plugin.cloudstream.CloudStreamManager(this)
+        com.jkhx.player.core.player.ExoPlayerManager.videoInterceptorProvider = { url ->
+            com.jkhx.player.plugin.cloudstream.CloudStreamVideoInterceptorRegistry.find(url)
+        }
 
         // Pure clean client: NO hardcoded/bundled plugins copied from assets!
         // Plugins are installed dynamically by user from manifest.json repositories.
         applicationScope.launch(Dispatchers.IO) {
             pluginManager.loadInstalledPlugins()
+            cloudStreamManager.loadAllInstalledPlugins().forEach { (manifest, wrapper) ->
+                pluginManager.registerExternalPlugin(manifest, wrapper, manifest.enabled)
+            }
+            // Kiểm tra nền bản cập nhật mới cho plugin JSNG + CloudStream (.cs3) sau khi app ổn định
+            kotlinx.coroutines.delay(3000L)
+            com.jkhx.player.plugin.PluginUpdateNotifier.checkAndNotify(
+                context = this@JkhxApplication,
+                pluginManager = pluginManager,
+                cloudStreamManager = cloudStreamManager
+            )
         }
     }
 

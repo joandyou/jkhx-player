@@ -12,8 +12,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -91,6 +93,9 @@ fun EpisodeNavigatorBar(
     isWatched: (EpisodeData) -> Boolean,
     upNextEpisodeId: String?,
     onGoToEpisode: (EpisodeData) -> Unit,
+    isReadingContent: Boolean = false,
+    isGridMode: Boolean = false,
+    onToggleViewMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showGoToSheet by remember { mutableStateOf(false) }
@@ -179,23 +184,55 @@ fun EpisodeNavigatorBar(
                 text = stringResource(R.string.episode_navigator_sort),
                 onClick = { showSortSheet = true }
             )
+
+            // Nút chuyển chế độ Danh sách gọn / Lưới ô số cho Truyện & Tiểu thuyết
+            if (isReadingContent && onToggleViewMode != null) {
+                Surface(
+                    onClick = onToggleViewMode,
+                    shape = fieldShape,
+                    color = Color.White.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isGridMode) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.Default.GridView,
+                            contentDescription = stringResource(
+                                if (isGridMode) R.string.chapter_view_list else R.string.chapter_view_grid
+                            ),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
         }
 
-        // Hàng 2: Số lượng tập (X / Y tập) & Thứ tự sắp xếp hiện tại
+        // Hàng 2: Số lượng tập/chương & Thứ tự sắp xếp hiện tại
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = stringResource(R.string.episode_navigator_count, shownCount, totalCount),
+                text = stringResource(
+                    if (isReadingContent) R.string.chapter_navigator_count else R.string.episode_navigator_count,
+                    shownCount,
+                    totalCount
+                ),
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Text(
-                text = stringResource(sortOrder.labelRes()),
+                text = if (isReadingContent) {
+                    stringResource(
+                        if (sortOrder == EpisodeSortOrder.FirstToLast) R.string.chapter_sort_oldest else R.string.chapter_sort_newest
+                    )
+                } else {
+                    stringResource(sortOrder.labelRes())
+                },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

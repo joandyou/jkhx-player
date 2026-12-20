@@ -90,6 +90,13 @@ class ExoPlayerManager(
         const val DEFAULT_ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
         private val PNG_MAGIC = ByteString.of(0x89.toByte(), 0x50.toByte(), 0x4E.toByte(), 0x47.toByte(), 0x0D.toByte(), 0x0A.toByte(), 0x1A.toByte(), 0x0A.toByte())
         private val IEND_MAGIC = ByteString.of(0x49.toByte(), 0x45.toByte(), 0x4E.toByte(), 0x44.toByte())
+
+        /**
+         * Hook tổng quát cho phép gắn OkHttp Interceptor động theo URL phát
+         * (ví dụ: plugin CloudStream dùng getVideoInterceptor cho URL nội bộ như hydrax-relay.internal).
+         */
+        @Volatile
+        var videoInterceptorProvider: ((String) -> okhttp3.Interceptor?)? = null
     }
 
     private val okHttpClient: OkHttpClient = run {
@@ -158,10 +165,14 @@ class ExoPlayerManager(
                     throw java.io.IOException("Máy chủ video trả về nội dung HTML (Cloudflare WAF / Anti-bot) thay vì dữ liệu luồng video")
                 }
 
-                val source = body.source()
-                // Phát hiện phân đoạn media bị ngụy trang bằng header ảnh PNG để chống leech
-                if (source.request(8) && source.buffer.rangeEquals(0, PNG_MAGIC)) {
-                    if (source.request(128)) {
+                // Bỏ qua kiểm tra giải mã ảnh PNG đối với URL relay nội bộ (như hydrax-relay.internal)
+                // và chỉ đọc thử byte đầu với các phân đoạn có thể bị ngụy trang PNG.
+                val shouldProbePng = !reqUrl.contains(".internal") &&
+                    (isMediaUrl || contentType.contains("image") || contentType.contains("octet-stream"))
+                if (shouldProbePng) {
+                    val source = body.source()
+                    // Phát hiện phân đoạn media bị ngụy trang bằng header ảnh PNG để chống leech
+                    if (source.request(8) && source.buffer.rangeEquals(0, PNG_MAGIC) && source.request(128)) {
                         val iendIdx = source.buffer.indexOf(IEND_MAGIC)
                         if (iendIdx in 0..128) {
                             val skipBytes = iendIdx + 8 // 4 bytes 'IEND' + 4 bytes CRC
@@ -176,6 +187,14 @@ class ExoPlayerManager(
                             return@addInterceptor response.newBuilder().body(unmaskedBody).build()
                         }
                     }
+                    // Giữ lại chính BufferedSource đã gọi request(8) để không làm mất các byte đầu
+                    // (ví dụ header MP4 ftyp) nếu ResponseBody gốc tạo Source mới mỗi lần gọi source().
+                    val preservedBody = object : ResponseBody() {
+                        override fun contentType() = body.contentType()
+                        override fun contentLength() = body.contentLength()
+                        override fun source(): BufferedSource = source
+                    }
+                    return@addInterceptor response.newBuilder().body(preservedBody).build()
                 }
             }
             response
@@ -421,7 +440,17 @@ class ExoPlayerManager(
             requestHeaders["Accept-Language"] = "vi,en-US;q=0.9,en;q=0.8"
         }
 
-        val httpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient).apply {
+        val customVideoInterceptor = videoInterceptorProvider?.invoke(stream.url)
+        val effectiveOkHttpClient = if (customVideoInterceptor != null) {
+            android.util.Log.d("ExoPlayerManager", "Attaching custom video interceptor for ${stream.url.take(96)}")
+            okHttpClient.newBuilder()
+                .addInterceptor(customVideoInterceptor)
+                .build()
+        } else {
+            okHttpClient
+        }
+
+        val httpDataSourceFactory = OkHttpDataSource.Factory(effectiveOkHttpClient).apply {
             setUserAgent(finalUserAgent)
             setDefaultRequestProperties(requestHeaders)
             setTransferListener(internalTransferListener)

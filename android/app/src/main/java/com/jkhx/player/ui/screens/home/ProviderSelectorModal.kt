@@ -66,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.jkhx.player.R
 import com.jkhx.player.plugin.manager.InstalledPluginRecord
 import com.jkhx.player.ui.theme.PluginCategoryAdult
+import com.jkhx.player.ui.theme.PluginCategoryCloudStream
 import com.jkhx.player.ui.theme.PluginCategoryComic
 import com.jkhx.player.ui.theme.PluginCategoryLive
 import com.jkhx.player.ui.theme.PluginCategoryMovie
@@ -78,21 +79,24 @@ import com.jkhx.player.ui.theme.tvFocusableItem
 private enum class ProviderCategoryTab {
     ALL,
     MOVIE,
+    CLOUDSTREAM,
     STREMIO,
     COMIC_NOVEL,
     LIVE,
     ADULT;
 
-    fun matches(categoryType: String?): Boolean {
-        val norm = categoryType?.lowercase()?.trim().orEmpty()
+    fun matches(record: InstalledPluginRecord): Boolean {
+        val isCs3 = record.manifest.id.startsWith("cs3_")
+        val norm = record.manifest.categoryType?.lowercase()?.trim().orEmpty()
         return when (this) {
             ALL -> true
-            MOVIE -> norm == "movie" || norm == "movie_tv" || norm.isBlank() ||
-                    (norm != "stremio" && norm != "comic" && norm != "novel" && norm != "live" && norm != "adult")
-            STREMIO -> norm == "stremio"
-            COMIC_NOVEL -> norm == "comic" || norm == "novel"
-            LIVE -> norm == "live"
-            ADULT -> norm == "adult"
+            CLOUDSTREAM -> isCs3
+            MOVIE -> !isCs3 && (norm == "movie" || norm == "movie_tv" || norm.isBlank() ||
+                    (norm != "stremio" && norm != "comic" && norm != "novel" && norm != "live" && norm != "adult"))
+            STREMIO -> !isCs3 && norm == "stremio"
+            COMIC_NOVEL -> !isCs3 && (norm == "comic" || norm == "novel")
+            LIVE -> !isCs3 && norm == "live"
+            ADULT -> !isCs3 && norm == "adult"
         }
     }
 
@@ -101,6 +105,7 @@ private enum class ProviderCategoryTab {
         return when (this) {
             ALL -> stringResource(R.string.home_provider_tab_all)
             MOVIE -> stringResource(R.string.home_tag_movie_badge)
+            CLOUDSTREAM -> stringResource(R.string.plugins_cs3_badge)
             STREMIO -> stringResource(R.string.plugins_stremio_badge)
             COMIC_NOVEL -> stringResource(R.string.home_tag_comic)
             LIVE -> stringResource(R.string.home_tag_live_badge)
@@ -216,17 +221,27 @@ private fun ProviderSelectorContent(
 ) {
     val focusManager = LocalFocusManager.current
     var searchQuery by remember { mutableStateOf("") }
-    var selectedTab by remember { mutableStateOf(ProviderCategoryTab.ALL) }
+    val initialTab = remember(selectedProviderId, enabledPlugins) {
+        val currentRecord = enabledPlugins.firstOrNull { it.manifest.id == selectedProviderId }
+        if (currentRecord == null) {
+            ProviderCategoryTab.ALL
+        } else {
+            ProviderCategoryTab.values().firstOrNull {
+                it != ProviderCategoryTab.ALL && it.matches(currentRecord)
+            } ?: ProviderCategoryTab.ALL
+        }
+    }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
 
     val availableTabs = remember(enabledPlugins) {
         ProviderCategoryTab.values().filter { tab ->
-            tab == ProviderCategoryTab.ALL || enabledPlugins.any { tab.matches(it.manifest.categoryType) }
+            tab == ProviderCategoryTab.ALL || enabledPlugins.any { tab.matches(it) }
         }
     }
 
     val filteredPlugins = remember(enabledPlugins, selectedTab, searchQuery) {
         enabledPlugins.filter { record ->
-            val matchTab = selectedTab.matches(record.manifest.categoryType)
+            val matchTab = selectedTab.matches(record)
             val matchSearch = searchQuery.isBlank() ||
                     record.manifest.name.contains(searchQuery.trim(), ignoreCase = true) ||
                     record.manifest.id.contains(searchQuery.trim(), ignoreCase = true)
@@ -333,7 +348,7 @@ private fun ProviderSelectorContent(
                     val tabCount = if (tab == ProviderCategoryTab.ALL) {
                         enabledPlugins.size
                     } else {
-                        enabledPlugins.count { tab.matches(it.manifest.categoryType) }
+                        enabledPlugins.count { tab.matches(it) }
                     }
 
                     Surface(
@@ -403,7 +418,7 @@ private fun ProviderSelectorContent(
             ) {
                 items(filteredPlugins, key = { it.manifest.id }) { record ->
                     val isSelected = record.manifest.id == selectedProviderId
-                    val (badgeBg, badgeText) = resolveCategoryBadge(record.manifest.categoryType)
+                    val (badgeBg, badgeText) = resolveCategoryBadge(record)
 
                     Surface(
                         onClick = { onSelectProvider(record) },
@@ -461,6 +476,9 @@ private fun ProviderSelectorContent(
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                         )
                                     }
@@ -471,7 +489,10 @@ private fun ProviderSelectorContent(
                                             text = "• Đang dùng",
                                             fontSize = 9.5.sp,
                                             color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Medium
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -522,8 +543,11 @@ private fun ProviderSelectorContent(
  * Trả về màu nền và nhãn danh mục cho badge
  */
 @Composable
-private fun resolveCategoryBadge(categoryType: String?): Pair<Color, String> {
-    return when (categoryType?.lowercase()?.trim()) {
+private fun resolveCategoryBadge(record: InstalledPluginRecord): Pair<Color, String> {
+    if (record.manifest.id.startsWith("cs3_")) {
+        return PluginCategoryCloudStream to "CS3"
+    }
+    return when (record.manifest.categoryType?.lowercase()?.trim()) {
         "stremio" -> MaterialTheme.colorScheme.primary to stringResource(R.string.plugins_stremio_badge)
         "adult" -> PluginCategoryAdult to stringResource(R.string.home_tag_adult)
         "comic" -> PluginCategoryComic to stringResource(R.string.home_tag_comic)

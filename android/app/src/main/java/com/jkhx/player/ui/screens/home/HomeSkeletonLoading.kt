@@ -115,67 +115,75 @@ fun HeroBannerSkeleton(
                 )
         )
 
-        // Bố cục Adaptive Cinema Showcase
+        // Bố cục Adaptive Cinema Showcase đồng bộ HeroBannerSection mới nhất
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(
                     top = if (isTablet) 88.dp else 94.dp,
-                    bottom = if (!isTablet && !isLandscape) 12.dp else 8.dp
+                    bottom = if (!isTablet && !isLandscape) 12.dp else 6.dp
                 ),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             if (!isTablet && !isLandscape) {
-                Box(
+                // MOBILE DỌC: Nửa trên Backdrop thoáng + 2 cột đáy (Trái: ClearLogo/Chips/Mô tả căn giữa | Phải: Card Poster 2:3)
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(bottom = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        SkeletonBlock(
+                            brush = brush,
+                            width = 160.dp,
+                            height = 30.dp,
+                            cornerRadius = 8.dp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SkeletonBlock(brush = brush, width = 56.dp, height = 20.dp, cornerRadius = 6.dp)
+                            SkeletonBlock(brush = brush, width = 40.dp, height = 20.dp, cornerRadius = 6.dp)
+                            SkeletonBlock(brush = brush, width = 52.dp, height = 20.dp, cornerRadius = 6.dp)
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SkeletonBlock(
+                            brush = brush,
+                            width = 180.dp,
+                            height = 12.dp,
+                            cornerRadius = 4.dp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        SkeletonBlock(
+                            brush = brush,
+                            width = 140.dp,
+                            height = 12.dp,
+                            cornerRadius = 4.dp
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight(0.92f)
+                            .height((bannerHeight * 0.34f).coerceIn(175.dp, 225.dp))
                             .aspectRatio(2f / 3f)
                             .clip(RoundedCornerShape(14.dp))
                             .background(brush)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    SkeletonBlock(
-                        brush = brush,
-                        width = 240.dp,
-                        height = 24.dp,
-                        cornerRadius = 6.dp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SkeletonBlock(
-                        brush = brush,
-                        width = 160.dp,
-                        height = 14.dp,
-                        cornerRadius = 4.dp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SkeletonBlock(brush = brush, width = 68.dp, height = 22.dp, cornerRadius = 8.dp)
-                        SkeletonBlock(brush = brush, width = 44.dp, height = 22.dp, cornerRadius = 8.dp)
-                        SkeletonBlock(brush = brush, width = 58.dp, height = 22.dp, cornerRadius = 8.dp)
-                        SkeletonBlock(brush = brush, width = 36.dp, height = 22.dp, cornerRadius = 8.dp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             } else {
                 Row(
                     modifier = Modifier
@@ -397,9 +405,6 @@ fun HomeSkeletonLoading(
         ) {
             item(key = "skeleton_hero") {
                 HeroBannerSkeleton(brush = brush, isTablet = isTablet, viewportHeight = viewportHeight)
-            }
-            item(key = "skeleton_categories") {
-                QuickCategoriesSkeleton(brush = brush, isTablet = isTablet)
             }
             item(key = "skeleton_row_1") {
                 MovieRowSkeleton(brush = brush, titleWidth = 160.dp, isTablet = isTablet)

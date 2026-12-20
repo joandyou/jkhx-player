@@ -285,7 +285,8 @@ data class AppStrings(
     val torrentStreamingDisabledHint: String,
     val streamP2pServerRequiredTitle: String,
     val streamP2pServerDisabledMsg: String,
-    val streamP2pServerMissingUrlMsg: String
+    val streamP2pServerMissingUrlMsg: String,
+    val chaptersSection: String
 )
 
 val VietnameseStrings = AppStrings(
@@ -543,7 +544,8 @@ val VietnameseStrings = AppStrings(
     torrentStreamingDisabledHint = "Đã tạm tắt phát trực tuyến Torrent. Danh sách URL Stremio Server / TorrServer của bạn vẫn được giữ nguyên.",
     streamP2pServerRequiredTitle = "Cần máy chủ P2P để phát",
     streamP2pServerDisabledMsg = "Luồng này là Torrent P2P nhưng tính năng Phát trực tuyến đang bị tắt. Vui lòng bật lại trong Cài đặt → Tùy chỉnh nâng cao để phát.",
-    streamP2pServerMissingUrlMsg = "Luồng này là Torrent P2P và cần có Stremio Server hoặc TorrServer để phát. Vui lòng cấu hình URL máy chủ trong Cài đặt → Tùy chỉnh nâng cao."
+    streamP2pServerMissingUrlMsg = "Luồng này là Torrent P2P và cần có Stremio Server hoặc TorrServer để phát. Vui lòng cấu hình URL máy chủ trong Cài đặt → Tùy chỉnh nâng cao.",
+    chaptersSection = "Danh sách chương"
 )
 
 val EnglishStrings = AppStrings(
@@ -801,7 +803,8 @@ val EnglishStrings = AppStrings(
     torrentStreamingDisabledHint = "Torrent streaming is paused. Your saved Stremio Server / TorrServer URLs are preserved.",
     streamP2pServerRequiredTitle = "P2P Server Required",
     streamP2pServerDisabledMsg = "This is a Torrent P2P stream, but Torrent Streaming is currently turned off. Please enable it in Settings → Advanced Settings to play.",
-    streamP2pServerMissingUrlMsg = "This is a Torrent P2P stream and requires a Stremio Server or TorrServer. Please configure a server URL in Settings → Advanced Settings."
+    streamP2pServerMissingUrlMsg = "This is a Torrent P2P stream and requires a Stremio Server or TorrServer. Please configure a server URL in Settings → Advanced Settings.",
+    chaptersSection = "Chapters"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { VietnameseStrings }

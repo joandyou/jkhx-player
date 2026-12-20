@@ -14,8 +14,8 @@ android {
         applicationId = "com.jkhx.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "2.0.3"
+        versionCode = 31
+        versionName = "2.0.4"
 
         ndk {
             abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))
@@ -83,10 +83,12 @@ dependencies {
     implementation(project(":plugin:api"))
     implementation(project(":plugin:runtime"))
     implementation(project(":plugin:manager"))
+    implementation(project(":plugin:cloudstream"))
     implementation(libs.okhttp)
     implementation(libs.androidx.room.runtime)
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)

@@ -2,6 +2,7 @@ package com.jkhx.player.ui.screens.stream
 
 import com.jkhx.player.JkhxApplication
 import com.jkhx.player.core.model.EpisodeData
+import com.jkhx.player.core.model.EpisodeStream
 import com.jkhx.player.core.model.MovieDetail
 import com.jkhx.player.core.model.Subtitle
 import com.jkhx.player.core.player.ExoPlayerManager.Companion.DEFAULT_ANDROID_UA
@@ -127,51 +128,60 @@ class StreamAggregator(
                         if (matchingEp != null) {
                             launch {
                                 try {
-                                    val stream = withTimeout(9000L) {
-                                        currentPlugin.getStream(matchingEp)
+                                    val isStremio = providerId.startsWith("stremio_")
+                                    val isCloudStream = providerId.startsWith("cs3_") ||
+                                        currentPlugin is com.jkhx.player.plugin.cloudstream.CloudStreamPluginWrapper
+                                    val cleanName = currentPlugin.name.replace(Regex("""\[.*?\]"""), "").trim().ifBlank { currentPlugin.name }
+                                    val groupLabel = when {
+                                        currentPlugin.name.startsWith("[") -> currentPlugin.name
+                                        isCloudStream -> "[CloudStream] $cleanName"
+                                        isStremio -> "[Addon] $cleanName"
+                                        else -> "[JKHX] $cleanName"
                                     }
-                                    if (stream.url.isNotBlank()) {
-                                        val isWeb = stream.type == "embed" &&
-                                            !stream.url.contains(".m3u8", true) &&
-                                            !stream.url.contains(".mp4", true)
 
-                                        val qualityBadge = UnifiedStreamItem.detectQualityBadge(
-                                            movieDetail.quality,
-                                            server.serverName,
-                                            stream.type
-                                        ) ?: "FHD"
-
-                                        val isStremio = providerId.startsWith("stremio_")
-                                        val cleanName = currentPlugin.name.replace(Regex("""\[.*?\]"""), "").trim().ifBlank { currentPlugin.name }
-                                        val groupLabel = if (currentPlugin.name.startsWith("[")) {
-                                            currentPlugin.name
-                                        } else if (isStremio) {
-                                            "[Addon] $cleanName"
+                                    val resolvedStreams: List<Pair<String, EpisodeStream>> =
+                                        if (currentPlugin is com.jkhx.player.plugin.cloudstream.CloudStreamPluginWrapper) {
+                                            withTimeout(25000L) { currentPlugin.getAllStreams(matchingEp) }
                                         } else {
-                                            "[JKHX] $cleanName"
+                                            listOf(server.serverName to withTimeout(9000L) { currentPlugin.getStream(matchingEp) })
                                         }
 
-                                        val item = UnifiedStreamItem(
-                                            id = "host_${currentPlugin.id}_${server.serverName}_${matchingEp.id}",
-                                            providerId = currentPlugin.id,
-                                            providerName = cleanName,
-                                            groupName = groupLabel,
-                                            serverName = server.serverName,
-                                            title = "📺 [$cleanName] ${movieDetail.name} - ${matchingEp.name}",
-                                            techInfo = if (isWeb) "🌐 Mở Trình Phát Web Gốc" else "⚡ HLS Direct (${stream.type.uppercase()})",
-                                            qualityBadge = qualityBadge,
-                                            streamType = stream.type,
-                                            streamUrl = stream.url,
-                                            headers = stream.headers,
-                                            subtitles = stream.subtitles,
-                                            isAddon = isStremio,
-                                            isWebView = isWeb,
-                                            targetEpisode = matchingEp
-                                        )
-                                        emitItem(item)
+                                    resolvedStreams.forEachIndexed { sIdx, (srvLabel, stream) ->
+                                        if (stream.url.isNotBlank()) {
+                                            val isWeb = stream.type == "embed" &&
+                                                !stream.url.contains(".m3u8", true) &&
+                                                !stream.url.contains(".mp4", true)
+
+                                            val qualityBadge = UnifiedStreamItem.detectQualityBadge(
+                                                movieDetail.quality,
+                                                srvLabel,
+                                                stream.type
+                                            ) ?: "FHD"
+
+                                            val item = UnifiedStreamItem(
+                                                id = "host_${currentPlugin.id}_${srvLabel}_${matchingEp.id}_$sIdx",
+                                                providerId = currentPlugin.id,
+                                                providerName = cleanName,
+                                                groupName = groupLabel,
+                                                serverName = srvLabel,
+                                                title = "📺 [$cleanName] ${movieDetail.name} - ${matchingEp.name}",
+                                                techInfo = if (isWeb) "🌐 Mở Trình Phát Web Gốc" else "⚡ HLS Direct (${stream.type.uppercase()})",
+                                                qualityBadge = qualityBadge,
+                                                streamType = stream.type,
+                                                streamUrl = stream.url,
+                                                headers = stream.headers,
+                                                subtitles = stream.subtitles,
+                                                isAddon = isStremio,
+                                                isWebView = isWeb,
+                                                targetEpisode = matchingEp
+                                            )
+                                            emitItem(item)
+                                        }
                                     }
-                                } catch (_: Exception) {
-                                    // Bỏ qua lỗi của 1 server cụ thể
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (_: Throwable) {
+                                    // Bỏ qua lỗi/Error của 1 server cụ thể
                                 }
                             }
                         }
@@ -496,11 +506,18 @@ class StreamAggregator(
                         try {
                             var otherDetail: MovieDetail? = null
 
-                            // 1. Thử lấy trực tiếp theo rawMovieSlug trước (vì KKPhim / OPhim / NguonC thường dùng chung slug chuẩn)
-                            if (rawMovieSlug.isNotBlank() && !rawMovieSlug.startsWith("tt", true)) {
+                            // 1. Thử lấy trực tiếp theo rawMovieSlug trước (với plugin cs3_ chỉ thử nếu slug là URL http)
+                            val isOtherCs3 = otherPlugin.id.startsWith("cs3_") ||
+                                otherPlugin is com.jkhx.player.plugin.cloudstream.CloudStreamPluginWrapper
+                            val canTryDirectSlug = rawMovieSlug.isNotBlank() &&
+                                !rawMovieSlug.startsWith("tt", true) &&
+                                (!isOtherCs3 || rawMovieSlug.startsWith("http", ignoreCase = true))
+                            if (canTryDirectSlug) {
                                 otherDetail = try {
                                     withTimeout(5000L) { otherPlugin.getDetail(rawMovieSlug) }
-                                } catch (_: Exception) { null }
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (_: Throwable) { null }
                             }
 
                             fun cleanTitle(s: String) = s.lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
@@ -524,7 +541,9 @@ class StreamAggregator(
                                 for (q in searchCandidates) {
                                     val sRes = try {
                                         withTimeout(5500L) { otherPlugin.search(q, 1) }
-                                    } catch (_: Exception) { null } ?: continue
+                                    } catch (ce: CancellationException) {
+                                        throw ce
+                                    } catch (_: Throwable) { null } ?: continue
 
                                     val items = sRes.items
                                     if (items.isEmpty()) continue
@@ -556,13 +575,19 @@ class StreamAggregator(
                                 if (matchedSlug != null) {
                                     otherDetail = try {
                                         withTimeout(6000L) { otherPlugin.getDetail(matchedSlug) }
-                                    } catch (_: Exception) { null }
+                                    } catch (ce: CancellationException) {
+                                        throw ce
+                                    } catch (_: Throwable) { null }
                                 }
                             }
 
                             if (otherDetail != null && otherDetail.episodes.isNotEmpty()) {
                                 val cleanName = otherPlugin.name.replace(Regex("""\[.*?\]"""), "").trim().ifBlank { otherPlugin.name }
-                                val groupLabel = if (otherPlugin.name.startsWith("[")) otherPlugin.name else "[JKHX] $cleanName"
+                                val groupLabel = when {
+                                    otherPlugin.name.startsWith("[") -> otherPlugin.name
+                                    isOtherCs3 -> "[CloudStream] $cleanName"
+                                    else -> "[JKHX] $cleanName"
+                                }
 
                                 for (srv in otherDetail.episodes) {
                                     val otherEp = srv.episodes.find {
@@ -574,34 +599,46 @@ class StreamAggregator(
                                     if (otherEp != null) {
                                         launch {
                                             try {
-                                                val st = withTimeout(6500L) { otherPlugin.getStream(otherEp) }
-                                                if (st.url.isNotBlank()) {
-                                                    val isWeb = st.type == "embed" && !st.url.contains(".m3u8", true)
-                                                    val item = UnifiedStreamItem(
-                                                        id = "other_${otherPlugin.id}_${srv.serverName}_${otherEp.id}",
-                                                        providerId = otherPlugin.id,
-                                                        providerName = cleanName,
-                                                        groupName = groupLabel,
-                                                        serverName = srv.serverName,
-                                                        title = "📺 [$cleanName] ${otherDetail.name} - ${otherEp.name}",
-                                                        techInfo = if (isWeb) "🌐 Mở Trình Phát Web Gốc" else "⚡ HLS Direct (${st.type.uppercase()})",
-                                                        qualityBadge = UnifiedStreamItem.detectQualityBadge(otherDetail.quality, srv.serverName, st.type) ?: "FHD",
-                                                        streamType = st.type,
-                                                        streamUrl = st.url,
-                                                        headers = st.headers,
-                                                        subtitles = st.subtitles,
-                                                        isAddon = false,
-                                                        isWebView = isWeb,
-                                                        targetEpisode = otherEp
-                                                    )
-                                                    emitItem(item)
+                                                val resolvedList: List<Pair<String, EpisodeStream>> =
+                                                    if (otherPlugin is com.jkhx.player.plugin.cloudstream.CloudStreamPluginWrapper) {
+                                                        withTimeout(9000L) { otherPlugin.getAllStreams(otherEp) }
+                                                    } else {
+                                                        listOf(srv.serverName to withTimeout(6500L) { otherPlugin.getStream(otherEp) })
+                                                    }
+
+                                                resolvedList.forEachIndexed { sIdx, (srvLabel, st) ->
+                                                    if (st.url.isNotBlank()) {
+                                                        val isWeb = st.type == "embed" && !st.url.contains(".m3u8", true)
+                                                        val item = UnifiedStreamItem(
+                                                            id = "other_${otherPlugin.id}_${srvLabel}_${otherEp.id}_$sIdx",
+                                                            providerId = otherPlugin.id,
+                                                            providerName = cleanName,
+                                                            groupName = groupLabel,
+                                                            serverName = srvLabel,
+                                                            title = "📺 [$cleanName] ${otherDetail.name} - ${otherEp.name}",
+                                                            techInfo = if (isWeb) "🌐 Mở Trình Phát Web Gốc" else "⚡ HLS Direct (${st.type.uppercase()})",
+                                                            qualityBadge = UnifiedStreamItem.detectQualityBadge(otherDetail.quality, srvLabel, st.type) ?: "FHD",
+                                                            streamType = st.type,
+                                                            streamUrl = st.url,
+                                                            headers = st.headers,
+                                                            subtitles = st.subtitles,
+                                                            isAddon = false,
+                                                            isWebView = isWeb,
+                                                            targetEpisode = otherEp
+                                                        )
+                                                        emitItem(item)
+                                                    }
                                                 }
-                                            } catch (_: Exception) {}
+                                            } catch (ce: CancellationException) {
+                                                throw ce
+                                            } catch (_: Throwable) {}
                                         }
                                     }
                                 }
                             }
-                        } catch (_: Exception) {}
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (_: Throwable) {}
                     }
                     jobs.add(j)
                 }

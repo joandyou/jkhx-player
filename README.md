@@ -2,79 +2,78 @@
 
 [![Android](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-green.svg)](https://android.com)
 [![iOS](https://img.shields.io/badge/Platform-iOS%2015.0%2B%20(KMP%20%2B%20MPVKit)-blue.svg)](https://developer.apple.com/ios/)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.0-purple.svg)](https://kotlinlang.org)
-[![Compose](https://img.shields.io/badge/UI-Compose%20Multiplatform%20%7C%20Material%203-blue.svg)](https://developer.android.com/jetpack/compose)
-[![Playback](https://img.shields.io/badge/Playback-Media3%20ExoPlayer%20%7C%20MPVKit%20MoltenVK-red.svg)](https://mpv.io)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.1.10-purple.svg)](https://kotlinlang.org)
+[![Compose](https://img.shields.io/badge/UI-Compose%20Multiplatform%201.7.3%20%7C%20Material%203-blue.svg)](https://developer.android.com/jetpack/compose)
+[![Playback](https://img.shields.io/badge/Playback-Media3%20ExoPlayer%20%7C%20libmpv%20%2F%20MPVKit-red.svg)](https://mpv.io)
 [![QuickJS-NG](https://img.shields.io/badge/Runtime-QuickJS--NG%20NDK-orange.svg)](https://github.com/quickjs-ng/quickjs)
-[![Stremio](https://img.shields.io/badge/Addon%20Protocol-Stremio%20%2F%20Nuvio%20v3-cyan.svg)](https://stremio.com)
+[![Stremio](https://img.shields.io/badge/Addon%20Protocol-Stremio%20v3-cyan.svg)](https://stremio.com)
+[![Release](https://img.shields.io/badge/Release-v2.0.4-orange.svg)](https://github.com/joandyou/jkhx-player/releases/latest)
 [![License](https://img.shields.io/badge/License-Apache%202.0-lightgrey.svg)](LICENSE)
 
 🌐 **Ngôn ngữ / Language:** **Tiếng Việt** | [English](README_EN.md)
 
 ---
 
-**JKHX Player** là ứng dụng trình phát đa phương tiện mã nguồn mở (Modular Media Player) đa nền tảng dành cho **Android** và **iOS**. Ứng dụng kết hợp sức mạnh phát video hiệu năng cao của **AndroidX Media3 (ExoPlayer)** trên Android và **MPVKit (libmpv + MoltenVK + VideoToolbox)** trên iOS, giao diện **Jetpack Compose / Compose Multiplatform (Material 3 & Liquid Glass)**, hỗ trợ toàn diện giao thức **Stremio / Nuvio Addon v3**, cùng kiến trúc mở rộng bằng tiện ích độc lập (Plugins) chạy trên môi trường sandbox **QuickJS-NG C99**.
+**JKHX Player** là ứng dụng trình phát đa phương tiện mã nguồn mở (Modular Media Player) đa nền tảng dành cho **Android (Mobile & Android TV)** và **iOS**. Ứng dụng kết hợp **AndroidX Media3 (ExoPlayer)** & **libmpv (`mpv-android`)** trên Android và **MPVKit (libmpv + MoltenVK + VideoToolbox)** trên iOS, giao diện **Jetpack Compose / Compose Multiplatform (Material 3)**, hỗ trợ giao thức **Stremio Addon v3**, thư viện nội bộ/từ xa (**WebDAV / SMB / SFTP**), cùng hệ thống plugin độc lập chạy trong sandbox **QuickJS-NG C99**.
 
 ---
 
-## 🌟 Tính Năng Nổi Bật
+## 🌟 Tính Năng Chính
 
-### 1. Trình Phát Đa Phương Tiện Hiệu Năng Cao (ExoPlayer Native + Hybrid Fallback)
-* **Đa định dạng:** Hỗ trợ mượt mà các giao thức phát luồng phổ biến: HLS (`.m3u8`), MP4, MKV, DASH.
-* **Hybrid Player:** Ưu tiên phát native qua Media3 ExoPlayer với giải mã phần cứng (Hardware Acceleration); tự động kích hoạt chế độ WebView Player dự phòng khi gặp các máy chủ luồng nhúng đặc thù.
-* **Cử chỉ thông minh (Gesture Controls):** Vuốt cạnh trái để chỉnh độ sáng màn hình, vuốt cạnh phải để chỉnh âm lượng, vuốt ngang để tua nhanh/lùi thời gian với bộ hiển thị HUD trực quan.
-* **Chế độ cửa sổ nhỏ (Picture-in-Picture - PiP):** Tiếp tục theo dõi nội dung trong khi chuyển đổi sang các ứng dụng khác.
+### 1. Trình Phát Đa Engine (ExoPlayer + libmpv / MPVKit + WebView Fallback)
+* **Đa định dạng & giải mã phần cứng:** Hỗ trợ HLS (`.m3u8`), MP4, MKV, DASH, WebM với Hardware Acceleration và tự động fallback khi luồng gặp lỗi.
+* **Hybrid Player:** Ưu tiên phát native qua ExoPlayer / libmpv; tự động chuyển sang WebView / `WKWebView` cho các luồng nhúng đặc thù, kèm Local HTTP Proxy loopback trên iOS.
+* **Điều khiển & tiện ích xem:** Vuốt chỉnh độ sáng/âm lượng/tua thời gian, hiển thị tốc độ mạng & bộ đệm trực tiếp, hỗ trợ **Picture-in-Picture (PiP)** trên Android và điều hướng D-Pad trên Android TV.
+* **Phát P2P Torrent ổn định:** Tự động kéo dài thời gian chờ và kết nối lại thông minh theo tiến độ tải thực tế cho luồng qua Stremio Server / TorrServer.
 
-### 2. Tương Thích Chuẩn Giao Thức Stremio & Nuvio Addon v3
-* **Hỗ trợ giao thức mở:** Thêm bất kỳ Stremio Addon nào qua URL `manifest.json`.
-* **Khám phá nội dung (Catalogs):** Duyệt danh mục phim điện ảnh, series, kênh truyền hình trực tiếp được phân phối từ hệ sinh thái Addon.
-* **Bộ gom luồng phát (Stream Aggregator):** Tự động tổng hợp và phân loại các luồng phát từ nhiều Addon; gắn nhãn trực quan: Độ phân giải (4K, 1080p, 720p), Định dạng âm thanh (Dolby, HDR), Nguồn dịch (Vietsub, Thuyết minh, Raw).
-* **Nạp phụ đề tự động từ Addon:** Đồng bộ phụ đề trực tiếp từ các Addon phụ trợ vào trình phát native.
+### 2. Tích Hợp Stremio Addon v3 & Quản Lý P2P
+* **Hỗ trợ giao thức mở:** Thêm Addon qua URL `manifest.json` hoặc `stremio://`, tự động nạp danh mục và luồng phát.
+* **Bộ gom luồng phát (`StreamAggregator`):** Tổng hợp và gắn nhãn độ phân giải (4K, 1080p, 720p), codec, âm thanh, seeders, dung lượng và ngôn ngữ.
+* **Hỗ trợ TorrServer & Stremio Server:** Kiểm tra xác thực HTTP Basic Auth đầy đủ; có **công tắc Bật/Tắt phát trực tuyến Torrent** giữ nguyên URL đã lưu và cảnh báo khi chọn luồng P2P lúc đang tắt.
 
-### 3. Kiến Trúc Plugin Sandbox Độc Lập (QuickJS-NG Engine)
-* **Tách bạch hoàn toàn:** Mã nguồn Core Player của ứng dụng không chứa logic hay mã nguồn độc quyền của bất kỳ bên thứ ba nào.
-* **An toàn & Cách ly:** Toàn bộ plugin được thực thi dưới dạng ES Modules độc lập trong sandbox QuickJS-NG qua cầu nối C++/JNI, đảm bảo tốc độ phân tích cú pháp cực nhanh và an toàn bộ nhớ.
-* **Mở rộng linh hoạt:** Thêm kho nguồn (Repositories) từ xa đơn giản thông qua file `manifest.json`.
+### 3. Kiến Trúc Plugin Sandbox Độc Lập (QuickJS-NG)
+* **Tách bạch hoàn toàn:** Mã nguồn Core Player không chứa logic cào dữ liệu, domain hay danh sách nguồn cố định của bên thứ ba.
+* **An toàn & cập nhật linh hoạt:** Thực thi ES Modules độc lập trong sandbox **QuickJS-NG C99** (Android NDK JNI & iOS C-Interop), dễ dàng thêm kho nguồn qua `manifest.json` và nhận thông báo nền im lặng khi có bản cập nhật plugin mới.
 
-### 4. Hệ Thống Phụ Đề Mở & Trí Tuệ Nhân Tạo (Gemini AI Translation)
-* **Kho phụ đề trực tuyến:** Tích hợp trực tiếp API tra cứu phụ đề từ **OpenSubtitles.com**, **SubDL.com** và **Subsource.net**.
-* **Dịch phụ đề bằng Google Gemini AI:** Tự động dịch phụ đề ngoại ngữ sang Tiếng Việt chuẩn xác từng câu, giữ nguyên 100% timecode mốc thời gian, triệt tiêu hoàn toàn độ lệch nhịp.
-* **Đọc thuyết minh (TTS Engine):** Tự động đọc phụ đề qua công nghệ Text-to-Speech (Google TTS của máy hoặc Gemini TTS Cloud) kèm cơ chế tự động hạ âm lượng video nền (**Audio Ducking**) khi đọc.
-* **Tùy biến hiển thị phụ đề:** Dễ dàng thay đổi kích thước chữ, màu sắc, phông chữ đậm/nhạt, viền chữ nổi (Outline), độ trong suốt và bộ chỉnh độ trễ thời gian (Offset Tuning) theo từng mili-giây.
+### 4. Thư Viện Nội Bộ & Máy Chủ Từ Xa (WebDAV / SMB / SFTP)
+* **Kết nối trực tiếp:** Duyệt và phát video trực tiếp từ **WebDAV**, **SMB2/3** (NAS, Windows/macOS share) và **SFTP** (VPS/Seedbox) qua DataSource gốc của ExoPlayer.
+* **Quét thư mục thông minh:** Tự động phân loại phim lẻ / phim bộ (Series/Season), ghép phụ đề rời (`.srt`/`.ass`) và ảnh bìa (`poster.jpg`/`cover.jpg`).
 
-### 5. Tự Động Cập Nhật Trực Tiếp Trong Ứng Dụng (In-App Updater)
-* **Kiểm tra tự động:** Tự động đối soát phiên bản với máy chủ GitHub Releases API.
-* **Cập nhật 1 chạm:** Tải gói cài đặt APK trực tiếp bên trong ứng dụng với thanh tiến trình trực quan và tự động gọi trình cài đặt hệ thống Android thông qua `FileProvider`.
+### 5. Hệ Thống Phụ Đề Mở, Dịch AI & Thuyết Minh (TTS)
+* **Kho phụ đề trực tuyến:** Tích hợp **OpenSubtitles.com**, **SubDL.com**, **Subsource.net** và Stremio Subtitle Addon, tự động chuẩn hóa mã ngôn ngữ ISO 639-2.
+* **Dịch phụ đề bằng Google Gemini AI:** Dịch phụ đề sang Tiếng Việt theo ngữ cảnh và giữ nguyên timecode.
+* **Thuyết minh AI (TTS Gateway):** Hỗ trợ luồng **Opus (WebM)** / fallback **MP3** qua máy chủ chuẩn OpenAI `/v1/audio/speech` kèm **Audio Ducking** tự động hạ âm lượng nền.
+* **Tùy biến phụ đề:** Chỉnh cỡ chữ, màu sắc, viền, vị trí và độ trễ thời gian (ms).
 
-### 6. Đồng Bộ Đám Mây & Chế Độ Đọc Truyện Tranh
-* **Google Drive Sync:** Đồng bộ hóa lịch sử xem, danh sách yêu thích, kho nguồn và Stremio Addons an toàn lên Google Drive (`appDataFolder`) trên cả Android và iOS (OAuth 2.0 PKCE qua `ASWebAuthenticationSession`).
-* **Vertical Comic Reader & Novel Reader:** Trình đọc truyện tranh cuộn dọc mượt mà và trình đọc truyện chữ (tùy biến cỡ chữ, theme tối/sepia/sáng, tự động ghi nhớ chương).
-
-### 7. Phiên Bản iOS (Kotlin Multiplatform + MPVKit)
-* **MPVKit Native (MoltenVK + VideoToolbox):** Phát mượt mà HLS, MP4, MKV, HDR và luồng Torrent qua **TorrServer** / **Stremio Server**, kèm **LocalHttpProxyServer** (`127.0.0.1`) tiêm custom HTTP headers (`Referer`, `Origin`, `User-Agent`) và giải mã HLS Data URI.
-* **Liquid Glass UI & TTS Gateway:** Giao diện kính lỏng nổi trong suốt, tùy biến đầy đủ vị trí/kiểu dáng phụ đề trực tiếp trên `libmpv` và hỗ trợ máy chủ **TTS Gateway** (giọng Neural qua `AVAudioPlayer`) kèm Audio Ducking.
+### 6. Đồng Bộ Đám Mây, Đọc Truyện & Hồ Sơ Diễn Viên
+* **Google Drive Sync:** Đồng bộ 2 chiều lịch sử xem, yêu thích, kho nguồn và Addon lên `appDataFolder` trên cả Android và iOS (OAuth 2.0 PKCE).
+* **Trình đọc Truyện tranh & Tiểu thuyết:** Hỗ trợ đọc cuộn dọc (Webtoon) và đọc chữ (cỡ chữ, nền AMOLED/Sepia/Sáng), tự động gom nhóm chương 50/100 và chuyển đổi giữa danh sách gọn / lưới ô số.
+* **Hồ sơ Diễn viên (`PersonDetailScreen`):** Xem tiểu sử, danh sách phim tham gia lọc theo Phim lẻ / Phim bộ và chia sẻ nhanh liên kết TMDB/IMDb.
+* **In-App Updater (Android):** Tự động kiểm tra và cập nhật file APK mới từ GitHub Releases ngay trong ứng dụng.
 
 ---
 
 ## 🏗️ Kiến Trúc Hệ Thống (Architecture)
 
-Dự án được xây dựng theo chuẩn **Clean Architecture** và chia tách thành các module Gradle độc lập:
+Dự án được xây dựng theo chuẩn **Clean Architecture** với các module Gradle tách biệt:
 
 ```
 jkhx-player/
 ├── android/
-│   ├── app/                # Android UI Jetpack Compose (HomeScreen, PlayerScreen, SettingsScreen...)
+│   ├── app/                # Android UI Jetpack Compose (Mobile & TV)
 │   ├── shared/             # Kotlin Multiplatform Shared Core & Compose Multiplatform UI cho iOS
 │   ├── core/
-│   │   ├── player/         # Media3 ExoPlayer, Subtitle Parser, TTS & Audio Ducking (Android)
-│   │   ├── network/        # HTTP Client (OkHttp/Darwin Ktor), Stremio/Addon v3, TorrServer & TMDB
-│   │   ├── database/       # Room KMP SQLite Database (Lịch sử xem, Yêu thích, Tiến độ)
-│   │   └── model/          # Models, DTOs, Entities, Stremio chung cho Android & iOS
+│   │   ├── player/         # Media3 ExoPlayer, libmpv, Remote DataSource (WebDAV/SMB/SFTP), Subtitle, TTS
+│   │   ├── network/        # HTTP Client (OkHttp / Darwin Ktor), Stremio v3, TorrServer & TMDB
+│   │   ├── database/       # Room 2.7 KMP SQLite Database (Lịch sử, Yêu thích, Tiến độ, Remote Servers)
+│   │   └── model/          # Models, DTOs, Stremio & TMDB dùng chung cho Android & iOS
 │   └── plugin/
-│       ├── api/            # Hợp đồng interface chuẩn giữa Core App và Plugin JavaScript
+│       ├── api/            # Hợp đồng interface chuẩn giữa Core App và Plugin
 │       ├── runtime/        # QuickJS-NG C99 (Android NDK JNI & iOS C-Interop) + Headless Sniffer
-│       └── manager/        # Quản lý vòng đời, cài đặt và tải plugin từ manifest.json
-├── iosApp/                 # Xcode Swift Host (MPVKit, LocalProxy, WKWebView Sniffer, AVAudioPlayer, PKCE)
+│       └── manager/        # Quản lý vòng đời, cài đặt, cache & StremioPluginWrapper
+├── iosApp/                 # Xcode Swift Host (MPVKit, LocalHttpProxyServer, WKWebView, AVAudioPlayer, PKCE)
+├── scripts/                # Script đóng gói iOS IPA unsigned
+├── .github/workflows/      # CI/CD tự động build Android APK & iOS IPA qua GitHub Actions
 └── plugins/
     └── template/           # Mẫu plugin tham khảo (Reference Implementation)
 ```
@@ -83,11 +82,11 @@ jkhx-player/
 
 ## 📥 Tải Về & Cài Đặt (APK & IPA)
 
-Bạn có thể tải file **APK (Android)** hoặc **IPA unsigned (iOS)** mới nhất tại trang **Releases** / **Actions**:
+Bạn có thể tải file **APK (Android)** hoặc **IPA unsigned (iOS)** mới nhất tại trang **Releases**:
 
 👉 **[Tải JKHX Player Mới Nhất Tại Đây](https://github.com/joandyou/jkhx-player/releases/latest)**
 
-* **Android:** Yêu cầu Android 8.0 Oreo (API 26) trở lên.
+* **Android:** Yêu cầu Android 8.0 Oreo (API 26) trở lên (hỗ trợ điện thoại, tablet và Android TV).
 * **iOS:** Yêu cầu iOS 15.0 trở lên. Cài đặt file `.ipa` unsigned qua **TrollStore**, **AltStore**, **SideStore** hoặc **Sideloadly**.
 
 ---
@@ -98,10 +97,10 @@ Bạn có thể tải file **APK (Android)** hoặc **IPA unsigned (iOS)** mới
 * **Hệ điều hành:** Linux, macOS hoặc Windows (WSL2).
 * **JDK:** Java Development Kit 17 (OpenJDK 17).
 * **Android SDK:** Compile SDK 35, Build-tools 35.0.0.
-* **Android NDK:** Phiên bản `26.1.10909125` (dùng để build QuickJS-NG native library).
+* **Android NDK:** Phiên bản `26.1.10909125` (build QuickJS-NG native library).
 * **CMake:** Phiên bản `3.22.1` trở lên.
 
-### Lệnh biên dịch:
+### Lệnh biên dịch Android:
 ```bash
 # 1. Clone repository
 git clone https://github.com/joandyou/jkhx-player.git
@@ -127,7 +126,7 @@ IOS_CONFIGURATION=Release ./scripts/build-ios-ipa.sh
 
 ## 🧩 Phát Triển Plugin Cho JKHX Player
 
-Bạn muốn viết thêm plugin nguồn dữ liệu riêng? 
+Bạn muốn viết thêm plugin nguồn dữ liệu riêng?
 Hãy xem tài liệu hướng dẫn và mã nguồn mẫu tại:
 * [Hướng dẫn kiến trúc Plugin](plugins/README.md)
 * [Plugin Mẫu Chuẩn (Template)](plugins/template/plugin.js)
@@ -137,7 +136,7 @@ Hãy xem tài liệu hướng dẫn và mã nguồn mẫu tại:
 
 ## ⚖️ Tuyên Bố Miễn Trừ Trách Nhiệm (Disclaimer)
 
-* Ứng dụng **JKHX Player** được phát triển hoàn toàn vì mục đích nghiên cứu công nghệ, học tập kỹ thuật lập trình Android Native và giải pháp sandbox QuickJS.
+* Ứng dụng **JKHX Player** được phát triển hoàn toàn vì mục đích nghiên cứu công nghệ, học tập kỹ thuật lập trình Android/iOS đa nền tảng và giải pháp sandbox QuickJS.
 * Mã nguồn của ứng dụng là một **trình phát đa phương tiện thuần túy (Clean Media Player)**, không chứa sẵn, không lưu trữ và không phân phối bất kỳ nội dung âm thanh, video hay ấn phẩm có bản quyền nào.
 * Người dùng tự chịu hoàn toàn trách nhiệm đối với các tiện ích mở rộng (Plugins), Addon Stremio và nguồn dữ liệu mà mình tự cấu hình và tải vào ứng dụng.
 
