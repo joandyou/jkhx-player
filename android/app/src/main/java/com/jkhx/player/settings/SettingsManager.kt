@@ -106,6 +106,16 @@ class SettingsManager(context: Context) {
         _isAdultEnabled.value = enabled
     }
 
+    private val _isDeveloperLogEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_IS_DEVELOPER_LOG_ENABLED, false)
+    )
+    val isDeveloperLogEnabled: StateFlow<Boolean> = _isDeveloperLogEnabled.asStateFlow()
+
+    fun setDeveloperLogEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_IS_DEVELOPER_LOG_ENABLED, enabled).apply()
+        _isDeveloperLogEnabled.value = enabled
+    }
+
     private val _isComicEnabled = MutableStateFlow(
         prefs.getBoolean(KEY_IS_COMIC_ENABLED, true)
     )
@@ -584,6 +594,75 @@ class SettingsManager(context: Context) {
         com.jkhx.player.core.network.HttpBridgeClient.notifyProxyChanged()
     }
 
+    private val _isGlobalProxyRouting = MutableStateFlow(
+        prefs.getBoolean(KEY_CUSTOM_PROXY_GLOBAL_MODE, true)
+    )
+    val isGlobalProxyRouting: StateFlow<Boolean> = _isGlobalProxyRouting.asStateFlow()
+
+    fun setGlobalProxyRouting(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CUSTOM_PROXY_GLOBAL_MODE, enabled).apply()
+        _isGlobalProxyRouting.value = enabled
+        com.jkhx.player.core.network.HttpBridgeClient.notifyProxyChanged()
+    }
+
+    private val _proxiedSourceIds = MutableStateFlow(
+        prefs.getStringSet(KEY_CUSTOM_PROXY_SOURCE_IDS, emptySet())?.toSet() ?: emptySet()
+    )
+    val proxiedSourceIds: StateFlow<Set<String>> = _proxiedSourceIds.asStateFlow()
+
+    private val _bypassedSourceIds = MutableStateFlow(
+        prefs.getStringSet(KEY_CUSTOM_PROXY_BYPASSED_SOURCE_IDS, emptySet())?.toSet() ?: emptySet()
+    )
+    val bypassedSourceIds: StateFlow<Set<String>> = _bypassedSourceIds.asStateFlow()
+
+    fun setSourceProxyEnabled(sourceId: String, enabled: Boolean) {
+        val norm = sourceId.trim().lowercase()
+        if (norm.isBlank()) return
+        if (_isGlobalProxyRouting.value) {
+            val updated = _bypassedSourceIds.value.toMutableSet().apply {
+                if (enabled) remove(norm) else add(norm)
+            }
+            prefs.edit().putStringSet(KEY_CUSTOM_PROXY_BYPASSED_SOURCE_IDS, updated).apply()
+            _bypassedSourceIds.value = updated
+        } else {
+            val updated = _proxiedSourceIds.value.toMutableSet().apply {
+                if (enabled) add(norm) else remove(norm)
+            }
+            prefs.edit().putStringSet(KEY_CUSTOM_PROXY_SOURCE_IDS, updated).apply()
+            _proxiedSourceIds.value = updated
+        }
+        com.jkhx.player.core.network.HttpBridgeClient.notifyProxyChanged()
+    }
+
+    fun setSourcesProxyEnabled(sourceIds: Collection<String>, enabled: Boolean) {
+        val norms = sourceIds.map { it.trim().lowercase() }.filter { it.isNotBlank() }
+        if (norms.isEmpty()) return
+        if (_isGlobalProxyRouting.value) {
+            val updated = _bypassedSourceIds.value.toMutableSet().apply {
+                if (enabled) removeAll(norms.toSet()) else addAll(norms)
+            }
+            prefs.edit().putStringSet(KEY_CUSTOM_PROXY_BYPASSED_SOURCE_IDS, updated).apply()
+            _bypassedSourceIds.value = updated
+        } else {
+            val updated = _proxiedSourceIds.value.toMutableSet().apply {
+                if (enabled) addAll(norms) else removeAll(norms.toSet())
+            }
+            prefs.edit().putStringSet(KEY_CUSTOM_PROXY_SOURCE_IDS, updated).apply()
+            _proxiedSourceIds.value = updated
+        }
+        com.jkhx.player.core.network.HttpBridgeClient.notifyProxyChanged()
+    }
+
+    fun shouldProxySource(sourceId: String?): Boolean {
+        if (!_isCustomProxyEnabled.value) return false
+        val norm = sourceId?.trim()?.lowercase()
+        return if (_isGlobalProxyRouting.value) {
+            norm.isNullOrBlank() || !_bypassedSourceIds.value.contains(norm)
+        } else {
+            !norm.isNullOrBlank() && _proxiedSourceIds.value.contains(norm)
+        }
+    }
+
     fun getProxy(): Proxy? {
         if (!_isCustomProxyEnabled.value) return null
         val host = sanitizeProxyHost(_customProxyHost.value)
@@ -803,6 +882,7 @@ class SettingsManager(context: Context) {
 
     companion object {
         private const val KEY_IS_ADULT_ENABLED = "pref_is_adult_enabled"
+        private const val KEY_IS_DEVELOPER_LOG_ENABLED = "pref_is_developer_log_enabled"
         private const val KEY_IS_COMIC_ENABLED = "pref_is_comic_enabled"
         private const val KEY_IS_NOVEL_ENABLED = "pref_is_novel_enabled"
         private const val KEY_IS_LIVE_ENABLED = "pref_is_live_enabled"
@@ -846,6 +926,9 @@ class SettingsManager(context: Context) {
         private const val KEY_CUSTOM_PROXY_PORT = "pref_custom_proxy_port"
         private const val KEY_CUSTOM_PROXY_USERNAME = "pref_custom_proxy_username"
         private const val KEY_CUSTOM_PROXY_PASSWORD = "pref_custom_proxy_password"
+        private const val KEY_CUSTOM_PROXY_GLOBAL_MODE = "pref_custom_proxy_global_mode"
+        private const val KEY_CUSTOM_PROXY_SOURCE_IDS = "pref_custom_proxy_source_ids"
+        private const val KEY_CUSTOM_PROXY_BYPASSED_SOURCE_IDS = "pref_custom_proxy_bypassed_source_ids"
         private const val KEY_GOOGLE_ACCOUNT_EMAIL = "pref_google_account_email"
         private const val KEY_GOOGLE_ACCOUNT_NAME = "pref_google_account_name"
         private const val KEY_GOOGLE_ACCOUNT_PHOTO = "pref_google_account_photo"

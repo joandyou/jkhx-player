@@ -31,7 +31,8 @@ actual fun createPlatformHttpClient(
         .proxySelector(object : ProxySelector() {
             override fun select(uri: URI?): List<Proxy> {
                 val proxy = HttpBridgeClient.globalProxyProvider?.invoke()
-                return if (proxy != null) listOf(proxy) else listOf(Proxy.NO_PROXY)
+                val shouldProxy = proxy != null && HttpBridgeClient.shouldUseProxyForHost(uri?.host)
+                return if (shouldProxy) listOf(proxy!!) else listOf(Proxy.NO_PROXY)
             }
 
             override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {}

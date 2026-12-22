@@ -1963,7 +1963,8 @@ private fun RepositorySectionCard(
     onRefreshRepo: () -> Unit,
     onRemoveRepo: () -> Unit
 ) {
-    var isExpanded by rememberSaveable(repoEntity.url) { mutableStateOf(true) }
+    val context = LocalContext.current
+    var isExpanded by rememberSaveable(repoEntity.url) { mutableStateOf(false) }
 
     Card(
         shape = ShapeTokens.Card,
@@ -2010,6 +2011,29 @@ private fun RepositorySectionCard(
                         contentDescription = stringResource(R.string.plugins_refresh_repo),
                         tint = if (isRefreshing) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = if (isRefreshing) Modifier.rotate(rotationAngle) else Modifier
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        try {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Repo URL", repoEntity.url))
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, manifest.name)
+                                putExtra(Intent.EXTRA_TEXT, repoEntity.url)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.plugins_repo_share)))
+                            Toast.makeText(context, context.getString(R.string.plugins_repo_shared_toast), Toast.LENGTH_SHORT).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(context, context.getString(R.string.common_error_prefix, e.message ?: ""), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.Share,
+                        contentDescription = stringResource(R.string.plugins_repo_share),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onRemoveRepo) {

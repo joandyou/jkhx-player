@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withContext
  * Không tự động tải hoặc ghi đè plugin; chạm vào thông báo mở thẳng màn hình Plugins.
  */
 object PluginUpdateNotifier {
+    private const val TAG = "PluginUpdateNotifier"
     const val CHANNEL_ID = "plugin_updates"
     const val NOTIFICATION_ID = 4102
     const val EXTRA_OPEN_PLUGINS = "open_plugins"
@@ -63,11 +65,12 @@ object PluginUpdateNotifier {
                 val repos = pluginManager.getRepositories()
                 for (repo in repos) {
                     val repoManifest = runCatching { pluginManager.fetchRepository(repo.url) }.getOrNull() ?: continue
-                    for (remote in repoManifest.scrapers) {
+                    for (remote in repoManifest.allScrapers) {
                         val local = installedById[remote.id] ?: continue
                         val belongsToRepo = local.repoUrl.isNullOrBlank() ||
                             local.repoUrl.equals(repo.url, ignoreCase = true)
                         if (belongsToRepo && remote.version.isNotBlank() && local.version != remote.version) {
+                            Log.i(TAG, "JSNG update found: ${local.id} (${local.version} -> ${remote.version})")
                             outdatedNames.add(local.name.ifBlank { remote.name })
                         }
                     }
@@ -96,6 +99,7 @@ object PluginUpdateNotifier {
             }
         }
 
+        Log.i(TAG, "Update check finished: ${outdatedNames.size} plugin(s) outdated -> $outdatedNames")
         if (outdatedNames.isNotEmpty()) {
             showUpdatesNotification(context, outdatedNames.toList())
         }
@@ -106,6 +110,7 @@ object PluginUpdateNotifier {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
+            Log.w(TAG, "POST_NOTIFICATIONS not granted; skipping notification for $pluginNames")
             return
         }
 

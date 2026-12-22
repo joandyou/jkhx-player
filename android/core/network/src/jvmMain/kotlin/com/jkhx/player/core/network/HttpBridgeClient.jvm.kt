@@ -37,6 +37,36 @@ actual class HttpBridgeClient private constructor(
         var globalProxyCredentialsProvider: (() -> Pair<String, String>?)? = null
 
         @Volatile
+        var isGlobalProxyMode: () -> Boolean = { true }
+
+        @Volatile
+        var perSourceProxyPolicy: ((sourceId: String) -> Boolean)? = null
+
+        @Volatile
+        var proxiedHostMatcher: ((host: String) -> Boolean)? = null
+
+        @Volatile
+        var bypassedHostMatcher: ((host: String) -> Boolean)? = null
+
+        fun shouldUseProxyForHost(host: String?): Boolean {
+            if (globalProxyProvider?.invoke() == null) return false
+            val clean = host?.trim()?.lowercase().orEmpty()
+            if (isGlobalProxyMode()) {
+                if (clean.isNotBlank() && bypassedHostMatcher?.invoke(clean) == true) return false
+                return true
+            }
+            if (clean.isBlank()) return false
+            return proxiedHostMatcher?.invoke(clean) == true
+        }
+
+        fun shouldUseProxyForSource(sourceId: String?): Boolean {
+            if (globalProxyProvider?.invoke() == null) return false
+            if (sourceId.isNullOrBlank()) return isGlobalProxyMode()
+            val policy = perSourceProxyPolicy
+            return if (policy != null) policy(sourceId) else isGlobalProxyMode()
+        }
+
+        @Volatile
         var testProxyCredentialsOverride: Pair<String, String>? = null
 
         private val proxyChangeListeners = CopyOnWriteArrayList<() -> Unit>()
@@ -100,6 +130,22 @@ actual class HttpBridgeClient private constructor(
             })
             .proxyAuthenticator(buildGlobalProxyAuthenticator())
             .build()
+
+        private val directClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .dns(object : Dns {
+                    override fun lookup(hostname: String): List<InetAddress> =
+                        Dns.SYSTEM.lookup(hostname).sortedBy { it is Inet6Address }
+                })
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+                .proxy(Proxy.NO_PROXY)
+                .build()
+        }
     }
 
     private val activeCalls = ConcurrentHashMap<String, ConcurrentHashMap.KeySetView<Call, Boolean>>()
@@ -121,13 +167,15 @@ actual class HttpBridgeClient private constructor(
     }
 
     actual suspend fun execute(pluginId: String, request: FetchRequest): FetchResponse = withContext(Dispatchers.IO) {
+        val useProxy = shouldUseProxyForSource(pluginId)
+        val baseClient = if (useProxy) defaultClient else directClient
         val client = if (request.timeoutMs != 15000L) {
-            defaultClient.newBuilder()
+            baseClient.newBuilder()
                 .connectTimeout(request.timeoutMs, TimeUnit.MILLISECONDS)
                 .readTimeout(request.timeoutMs, TimeUnit.MILLISECONDS)
                 .build()
         } else {
-            defaultClient
+            baseClient
         }
 
         val requestBuilder = Request.Builder().url(request.url)

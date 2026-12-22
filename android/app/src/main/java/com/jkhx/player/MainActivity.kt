@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -197,18 +198,60 @@ class MainActivity : AppCompatActivity() {
         }
         val uri = intent?.data ?: return
         try {
-            if (uri.scheme == "jkhx" && uri.host == "plugin" && uri.path?.startsWith("/auth") == true) {
+            val scheme = uri.scheme?.lowercase()
+            if (scheme == "jkhx" && uri.host == "plugin" && uri.path?.startsWith("/auth") == true) {
                 val pluginId = uri.getQueryParameter("id") ?: uri.getQueryParameter("plugin")
                 val token = uri.getQueryParameter("token") ?: uri.getQueryParameter("auth_token")
                 if (!pluginId.isNullOrBlank() && !token.isNullOrBlank()) {
                     val storage = com.jkhx.player.plugin.runtime.SharedPreferencesPluginStorage(this)
                     storage.set(pluginId, "auth_token", token)
-                    val pluginName = pluginId
                     Toast.makeText(
                         this,
-                        getString(R.string.plugin_auth_sync_success, pluginName),
+                        getString(R.string.plugin_auth_sync_success, pluginId),
                         Toast.LENGTH_LONG
                     ).show()
+                }
+            } else if (scheme == "stremio" || scheme == "nuvio") {
+                val manifestUrl = resolveAddonManifestUrl(uri)
+                if (manifestUrl.isNullOrBlank()) {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.addon_deeplink_invalid),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return
+                }
+                // Xóa data để tránh cài lặp lại khi xoay màn hình / khôi phục activity
+                intent.data = null
+                _openPluginsTrigger.value += 1
+                Toast.makeText(
+                    this,
+                    getString(R.string.addon_deeplink_installing),
+                    Toast.LENGTH_SHORT
+                ).show()
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val pluginManager = JkhxApplication.instance.pluginManager
+                        val entity = pluginManager.installStremioAddon(manifestUrl)
+                        com.jkhx.player.ui.screens.search.ActiveSearchHolder.cachedStremioAddons = emptyList()
+                        com.jkhx.player.sync.SyncManager.getInstance(this@MainActivity)
+                            .onStremioAddonInstalled(entity.url)
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.plugins_stremio_added_success, entity.name),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.plugins_stremio_add_error, e.message ?: "Unknown"),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -218,6 +261,29 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_SHORT
             ).show()
         }
+    }
+
+    private fun resolveAddonManifestUrl(uri: android.net.Uri): String? {
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val raw = uri.toString().trim()
+        val queryUrl = uri.getQueryParameter("url")?.trim()
+            ?: uri.getQueryParameter("manifest")?.trim()
+        val candidate = when {
+            !queryUrl.isNullOrBlank() -> queryUrl
+            raw.startsWith("$scheme://", ignoreCase = true) ->
+                "https://" + raw.substring(scheme.length + 3)
+            else -> return null
+        }
+        val normalized = when {
+            candidate.startsWith("http://", ignoreCase = true) ||
+                candidate.startsWith("https://", ignoreCase = true) -> candidate
+            candidate.startsWith("stremio://", ignoreCase = true) ->
+                "https://" + candidate.substring("stremio://".length)
+            candidate.startsWith("nuvio://", ignoreCase = true) ->
+                "https://" + candidate.substring("nuvio://".length)
+            else -> return null
+        }
+        return normalized.takeIf { it.contains("manifest.json", ignoreCase = true) }
     }
 }
 

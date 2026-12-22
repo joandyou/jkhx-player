@@ -29,8 +29,8 @@ data class Cs3SitePlugin(
     val fileHash: String? = null
 ) {
     val isUtilityPlugin: Boolean
-        get() = tvTypes?.all { it.equals("Others", ignoreCase = true) } == true &&
-            (internalName.equals("1DPI", ignoreCase = true) || internalName.equals("1Sync", ignoreCase = true))
+        get() = tvTypes?.isNotEmpty() == true &&
+            tvTypes.all { it.equals("Others", ignoreCase = true) }
 }
 
 @Serializable

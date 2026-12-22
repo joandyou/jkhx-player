@@ -1279,7 +1279,7 @@ fun PlayerScreen(
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                println("[PlayerScreen] ExoPlayer error (${error.errorCodeName}): ${error.message}")
+                android.util.Log.e("PlayerScreen", "ExoPlayer error (${error.errorCodeName}): ${error.message} | cause=${error.cause?.javaClass?.simpleName}: ${error.cause?.message}", error)
                 val isContainerError = error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
                 val isHtmlError = error.message?.contains("HTML", ignoreCase = true) == true ||
                         error.cause?.message?.contains("HTML", ignoreCase = true) == true
@@ -1894,6 +1894,7 @@ fun PlayerScreen(
                         exoPlayerManager.player.stop()
                         if (startPos > 0L) mpvView?.seekToMs(startPos)
                     } else {
+                        exoPlayerManager.useProxyForCurrentStream = settingsManager.shouldProxySource(activeProviderId)
                         exoPlayerManager.prepareStream(stream, startPositionMs = startPos)
                     }
                     exoPlayerManager.setPlaybackSpeed(currentSpeed)

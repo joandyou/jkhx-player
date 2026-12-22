@@ -482,6 +482,29 @@ fun CloudStreamPluginsTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        IconButton(
+                            onClick = {
+                                try {
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Repo URL", repo.url))
+                                    val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(android.content.Intent.EXTRA_SUBJECT, repo.name)
+                                        putExtra(android.content.Intent.EXTRA_TEXT, repo.url)
+                                    }
+                                    context.startActivity(android.content.Intent.createChooser(shareIntent, context.getString(R.string.plugins_repo_share)))
+                                    android.widget.Toast.makeText(context, context.getString(R.string.plugins_repo_shared_toast), android.widget.Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    onStatusMessage(context.getString(R.string.common_error_prefix, e.message ?: ""))
+                                }
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.Share,
+                                contentDescription = stringResource(R.string.plugins_repo_share),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         IconButton(onClick = { cloudStreamManager.removeRepository(repo.url) }) {
                             Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = Color.Red.copy(alpha = 0.75f))
                         }

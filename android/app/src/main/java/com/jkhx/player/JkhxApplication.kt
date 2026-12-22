@@ -29,7 +29,9 @@ class JkhxApplication : Application(), ImageLoaderFactory {
             .proxySelector(object : java.net.ProxySelector() {
                 override fun select(uri: java.net.URI?): List<java.net.Proxy> {
                     val proxy = settings.getProxy()
-                    return if (proxy != null) listOf(proxy) else listOf(java.net.Proxy.NO_PROXY)
+                    val shouldProxy = proxy != null &&
+                        com.jkhx.player.core.network.HttpBridgeClient.shouldUseProxyForHost(uri?.host)
+                    return if (shouldProxy) listOf(proxy!!) else listOf(java.net.Proxy.NO_PROXY)
                 }
                 override fun connectFailed(uri: java.net.URI?, sa: java.net.SocketAddress?, ioe: java.io.IOException?) {}
             })
@@ -170,7 +172,9 @@ class JkhxApplication : Application(), ImageLoaderFactory {
             .proxySelector(object : java.net.ProxySelector() {
                 override fun select(uri: java.net.URI?): List<java.net.Proxy> {
                     val proxy = settingsManager.getProxy()
-                    return if (proxy != null) listOf(proxy) else listOf(java.net.Proxy.NO_PROXY)
+                    val shouldProxy = proxy != null &&
+                        com.jkhx.player.core.network.HttpBridgeClient.shouldUseProxyForHost(uri?.host)
+                    return if (shouldProxy) listOf(proxy!!) else listOf(java.net.Proxy.NO_PROXY)
                 }
                 override fun connectFailed(uri: java.net.URI?, sa: java.net.SocketAddress?, ioe: java.io.IOException?) {}
             })
@@ -203,6 +207,50 @@ class JkhxApplication : Application(), ImageLoaderFactory {
         settingsManager = com.jkhx.player.settings.SettingsManager.getInstance(this)
         com.jkhx.player.core.network.HttpBridgeClient.globalProxyProvider = { settingsManager.getProxy() }
         com.jkhx.player.core.network.HttpBridgeClient.globalProxyCredentialsProvider = { settingsManager.getProxyCredentials() }
+        com.jkhx.player.core.network.HttpBridgeClient.isGlobalProxyMode = { settingsManager.isGlobalProxyRouting.value }
+        com.jkhx.player.core.network.HttpBridgeClient.perSourceProxyPolicy = { sourceId ->
+            settingsManager.shouldProxySource(sourceId)
+        }
+        com.jkhx.player.core.network.HttpBridgeClient.proxiedHostMatcher = { host ->
+            val lowerHost = host.trim().lowercase()
+            if (lowerHost.isBlank()) {
+                false
+            } else {
+                val cs3Match = ::cloudStreamManager.isInitialized &&
+                    cloudStreamManager.findPluginIdForHost(lowerHost)?.let { settingsManager.shouldProxySource(it) } == true
+                val stremioMatch = if (!cs3Match && ::pluginManager.isInitialized) {
+                    pluginManager.getInstalledPlugins().any { manifest ->
+                        manifest.id.startsWith("stremio_", ignoreCase = true) &&
+                            settingsManager.shouldProxySource(manifest.id) &&
+                            runCatching { java.net.URI(manifest.repoUrl ?: "").host?.lowercase() }.getOrNull()
+                                ?.let { h -> lowerHost == h || lowerHost.endsWith(".$h") } == true
+                    }
+                } else {
+                    false
+                }
+                cs3Match || stremioMatch
+            }
+        }
+        com.jkhx.player.core.network.HttpBridgeClient.bypassedHostMatcher = { host ->
+            val lowerHost = host.trim().lowercase()
+            if (lowerHost.isBlank()) {
+                false
+            } else {
+                val cs3Bypass = ::cloudStreamManager.isInitialized &&
+                    cloudStreamManager.findPluginIdForHost(lowerHost)?.let { !settingsManager.shouldProxySource(it) } == true
+                val stremioBypass = if (!cs3Bypass && ::pluginManager.isInitialized) {
+                    pluginManager.getInstalledPlugins().any { manifest ->
+                        manifest.id.startsWith("stremio_", ignoreCase = true) &&
+                            !settingsManager.shouldProxySource(manifest.id) &&
+                            runCatching { java.net.URI(manifest.repoUrl ?: "").host?.lowercase() }.getOrNull()
+                                ?.let { h -> lowerHost == h || lowerHost.endsWith(".$h") } == true
+                    }
+                } else {
+                    false
+                }
+                cs3Bypass || stremioBypass
+            }
+        }
         com.jkhx.player.core.network.HttpBridgeClient.installGlobalSocksAuthenticator()
         com.jkhx.player.settings.LocaleHelper.updateConfiguration(this, settingsManager.language.value.code)
         database = AppDatabase.getInstance(this)

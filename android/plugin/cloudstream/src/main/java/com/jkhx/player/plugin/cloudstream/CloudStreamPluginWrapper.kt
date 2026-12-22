@@ -1,6 +1,7 @@
 package com.jkhx.player.plugin.cloudstream
 
 import com.jkhx.player.core.model.CastMember
+import android.util.Log
 import com.jkhx.player.core.model.EpisodeData
 import com.jkhx.player.core.model.EpisodeServer
 import com.jkhx.player.core.model.EpisodeStream
@@ -83,6 +84,7 @@ class CloudStreamPluginWrapper(
 ) : LoadedPlugin {
 
     companion object {
+        private const val TAG = "CloudStreamWrapper"
         const val DEFAULT_ANDROID_UA =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
 
@@ -120,19 +122,23 @@ class CloudStreamPluginWrapper(
 
     override suspend fun getHome(): HomeResult = withContext(Dispatchers.IO) {
         val pages = api.mainPage
-        if (pages.isEmpty()) return@withContext HomeResult()
+        if (pages.isEmpty()) {
+            Log.w(TAG, "getHome(${api.name}): mainPage is empty")
+            return@withContext HomeResult()
+        }
 
+        val lastError = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
         val sections = coroutineScope {
             pages.map { page ->
                 async {
                     try {
-                        val resp = withTimeoutOrNull(8000L) {
+                        val resp = kotlinx.coroutines.withTimeout(15_000L) {
                             api.getMainPage(
                                 1,
                                 MainPageRequest(page.name, page.data, page.horizontalImages)
                             )
                         }
-                        resp?.items?.map { homeList ->
+                        val mapped = resp?.items?.map { homeList ->
                             HomeSection(
                                 title = homeList.name,
                                 items = homeList.list.map { it.toMovieItem() },
@@ -140,13 +146,32 @@ class CloudStreamPluginWrapper(
                                 slug = page.data
                             )
                         } ?: emptyList()
+                        val itemCount = mapped.sumOf { it.items.size }
+                        if (itemCount == 0) {
+                            Log.w(TAG, "getHome(${api.name}) [${page.name}]: 0 items (data=${page.data})")
+                        } else {
+                            Log.d(TAG, "getHome(${api.name}) [${page.name}]: $itemCount items")
+                        }
+                        mapped
+                    } catch (ce: kotlinx.coroutines.TimeoutCancellationException) {
+                        Log.e(TAG, "getHome(${api.name}) [${page.name}] timeout after 15s (data=${page.data})")
+                        lastError.compareAndSet(null, Exception("Timeout 15s khi tải ${page.name}", ce))
+                        emptyList()
                     } catch (ce: CancellationException) {
                         throw ce
-                    } catch (_: Throwable) {
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "getHome(${api.name}) [${page.name}] error: ${t::class.java.simpleName}: ${t.message}", t)
+                        lastError.compareAndSet(null, t)
                         emptyList()
                     }
                 }
             }.awaitAll().flatten()
+        }
+
+        if (sections.isEmpty()) {
+            lastError.get()?.let { err ->
+                throw Exception(err.message ?: err.javaClass.simpleName, err)
+            }
         }
 
         HomeResult(sections = sections)
@@ -206,6 +231,7 @@ class CloudStreamPluginWrapper(
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
+            Log.e(TAG, "getDetail(${api.name}) error for $slug: ${t::class.java.simpleName}: ${t.message}", t)
             throw Exception(t.message ?: t.javaClass.simpleName, t)
         } ?: throw Exception("Không tải được thông tin từ ${api.name}")
 
@@ -316,10 +342,12 @@ class CloudStreamPluginWrapper(
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
+            Log.e(TAG, "getAllStreams(${api.name}) error (found ${links.size} links): ${t::class.java.simpleName}: ${t.message}", t)
             if (links.isEmpty()) {
                 throw Exception(t.message ?: t.javaClass.simpleName, t)
             }
         }
+        Log.d(TAG, "getAllStreams(${api.name}): ${links.size} link(s), ${subs.size} sub(s) for $rawData")
 
         val mappedSubs = subs.map { sub ->
             Subtitle(

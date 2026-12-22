@@ -68,7 +68,11 @@ object SmartProxyDns : Dns {
             }
         }
 
-        val activeProxy = HttpBridgeClient.globalProxyProvider?.invoke()
+        val activeProxy = if (HttpBridgeClient.shouldUseProxyForHost(cleanHost)) {
+            HttpBridgeClient.globalProxyProvider?.invoke()
+        } else {
+            null
+        }
         val isSocksProxy = activeProxy?.type() == Proxy.Type.SOCKS
         val isTmdbDomain = cleanHost.endsWith("themoviedb.org", ignoreCase = true) ||
             cleanHost.endsWith("tmdb.org", ignoreCase = true)

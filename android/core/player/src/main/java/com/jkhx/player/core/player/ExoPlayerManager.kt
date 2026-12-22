@@ -131,7 +131,12 @@ class ExoPlayerManager(
             .proxySelector(object : ProxySelector() {
                 override fun select(uri: URI?): List<Proxy> {
                     val proxy = HttpBridgeClient.globalProxyProvider?.invoke()
-                    return if (proxy != null) listOf(proxy) else listOf(Proxy.NO_PROXY)
+                    val shouldProxy = proxy != null && if (HttpBridgeClient.isGlobalProxyMode()) {
+                        useProxyForCurrentStream && HttpBridgeClient.shouldUseProxyForHost(uri?.host)
+                    } else {
+                        useProxyForCurrentStream || HttpBridgeClient.shouldUseProxyForHost(uri?.host)
+                    }
+                    return if (shouldProxy) listOf(proxy!!) else listOf(Proxy.NO_PROXY)
                 }
                 override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: java.io.IOException?) {}
             })
@@ -161,18 +166,39 @@ class ExoPlayerManager(
                 val contentType = response.header("Content-Type")?.lowercase() ?: ""
                 val reqUrl = request.url.toString().lowercase()
                 val isMediaUrl = reqUrl.contains(".m3u8") || reqUrl.contains(".ts") || reqUrl.contains("/s/") || reqUrl.contains("/m/") || reqUrl.contains("/hls")
-                if (isMediaUrl && contentType.contains("text/html")) {
-                    throw java.io.IOException("Máy chủ video trả về nội dung HTML (Cloudflare WAF / Anti-bot) thay vì dữ liệu luồng video")
-                }
+                val isHtmlContentType = isMediaUrl && contentType.contains("text/html")
 
                 // Bỏ qua kiểm tra giải mã ảnh PNG đối với URL relay nội bộ (như hydrax-relay.internal)
-                // và chỉ đọc thử byte đầu với các phân đoạn có thể bị ngụy trang PNG.
+                // và chỉ đọc thử byte đầu với các phân đoạn có thể bị ngụy trang PNG hoặc Content-Type: text/html.
                 val shouldProbePng = !reqUrl.contains(".internal") &&
                     (isMediaUrl || contentType.contains("image") || contentType.contains("octet-stream"))
-                if (shouldProbePng) {
+                if (isHtmlContentType || shouldProbePng) {
                     val source = body.source()
+                    if (isHtmlContentType) {
+                        source.request(128)
+                        val peekLen = minOf(source.buffer.size, 128L)
+                        val head = if (peekLen > 0L) {
+                            source.buffer.clone().readUtf8(peekLen)
+                                .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+                                .lowercase()
+                        } else {
+                            ""
+                        }
+                        val isActualHtml = head.startsWith("<!doctype") ||
+                            head.startsWith("<html") ||
+                            head.startsWith("<head") ||
+                            head.startsWith("<body") ||
+                            head.startsWith("<title") ||
+                            head.startsWith("<script") ||
+                            head.startsWith("<meta")
+                        if (isActualHtml) {
+                            android.util.Log.w("ExoPlayerManager", "Blocked real HTML response for media URL: ${request.url}")
+                            throw java.io.IOException("Máy chủ video trả về nội dung HTML (Cloudflare WAF / Anti-bot) thay vì dữ liệu luồng video")
+                        }
+                    }
+
                     // Phát hiện phân đoạn media bị ngụy trang bằng header ảnh PNG để chống leech
-                    if (source.request(8) && source.buffer.rangeEquals(0, PNG_MAGIC) && source.request(128)) {
+                    if (shouldProbePng && source.request(8) && source.buffer.rangeEquals(0, PNG_MAGIC) && source.request(128)) {
                         val iendIdx = source.buffer.indexOf(IEND_MAGIC)
                         if (iendIdx in 0..128) {
                             val skipBytes = iendIdx + 8 // 4 bytes 'IEND' + 4 bytes CRC
@@ -187,8 +213,8 @@ class ExoPlayerManager(
                             return@addInterceptor response.newBuilder().body(unmaskedBody).build()
                         }
                     }
-                    // Giữ lại chính BufferedSource đã gọi request(8) để không làm mất các byte đầu
-                    // (ví dụ header MP4 ftyp) nếu ResponseBody gốc tạo Source mới mỗi lần gọi source().
+                    // Giữ lại chính BufferedSource đã gọi request(...) để không làm mất các byte đầu
+                    // (ví dụ header MPEG-TS 0x47 hoặc MP4 ftyp) nếu ResponseBody gốc tạo Source mới mỗi lần gọi source().
                     val preservedBody = object : ResponseBody() {
                         override fun contentType() = body.contentType()
                         override fun contentLength() = body.contentLength()
@@ -245,6 +271,9 @@ class ExoPlayerManager(
 
     @Volatile
     var activeMpvDelegate: JkhxMpvSurfaceView? = null
+
+    @Volatile
+    var useProxyForCurrentStream: Boolean = true
 
     var onSeekCallback: ((Long) -> Unit)? = null
 

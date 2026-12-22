@@ -12,6 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Tune
@@ -114,6 +117,8 @@ fun SettingsScreen(
     }
 
     var showSignOutDialog by remember { mutableStateOf(false) }
+    var showDeveloperLogDialog by remember { mutableStateOf(false) }
+    val isDeveloperLogEnabled by settingsManager.isDeveloperLogEnabled.collectAsState()
 
     val appUpdateManager = remember { AppUpdateManager.getInstance(context) }
     val updateCheckState by appUpdateManager.checkState.collectAsState()
@@ -718,6 +723,14 @@ fun SettingsScreen(
 
             var isTestingProxy by remember { mutableStateOf(false) }
             var proxyTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+            var showProxySourcesDialog by remember { mutableStateOf(false) }
+            val isGlobalProxyRouting by settingsManager.isGlobalProxyRouting.collectAsState()
+            val proxiedSourceIds by settingsManager.proxiedSourceIds.collectAsState()
+            val bypassedSourceIds by settingsManager.bypassedSourceIds.collectAsState()
+
+            if (showProxySourcesDialog) {
+                ProxySourcesDialog(onDismiss = { showProxySourcesDialog = false })
+            }
 
             SettingsSectionHeader(stringResource(R.string.settings_proxy_section))
             SettingsCard {
@@ -922,6 +935,49 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    SettingsCardDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showProxySourcesDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Hub,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_proxy_sources_title),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isGlobalProxyRouting) {
+                                    if (bypassedSourceIds.isEmpty()) {
+                                        stringResource(R.string.proxy_sources_summary_global)
+                                    } else {
+                                        stringResource(R.string.proxy_sources_summary_global_except, bypassedSourceIds.size)
+                                    }
+                                } else {
+                                    stringResource(R.string.proxy_sources_summary_custom, proxiedSourceIds.size)
+                                },
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
@@ -971,6 +1027,79 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // CÔNG CỤ NHÀ PHÁT TRIỂN (XEM LOG NỘI BỘ)
+            SettingsSectionHeader(stringResource(R.string.settings_dev_section))
+            SettingsCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.BugReport,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_dev_log_toggle_title),
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_dev_log_toggle_desc),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isDeveloperLogEnabled,
+                        onCheckedChange = { settingsManager.setDeveloperLogEnabled(it) }
+                    )
+                }
+
+                if (isDeveloperLogEnabled) {
+                    SettingsCardDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showDeveloperLogDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Article,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.settings_dev_log_view_btn),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (showDeveloperLogDialog) {
+                DeveloperLogDialog(onDismiss = { showDeveloperLogDialog = false })
             }
 
             Spacer(modifier = Modifier.height(24.dp))

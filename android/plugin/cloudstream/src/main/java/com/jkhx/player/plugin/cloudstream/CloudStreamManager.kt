@@ -41,6 +41,33 @@ class CloudStreamManager(private val context: Context) {
     }
 
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val req = chain.request()
+            // Bọc Throwable từ interceptor của plugin .cs3 thành IOException tránh crash thread OkHttp
+            try {
+                val resp = chain.proceed(req)
+                val cfMitigated = resp.header("cf-mitigated")
+                if (resp.code >= 400 || !cfMitigated.isNullOrBlank()) {
+                    Log.w(
+                        "CloudStreamHttp",
+                        "${req.method} ${req.url} -> HTTP ${resp.code}" +
+                            (resp.header("Server")?.let { " [Server=$it]" } ?: "") +
+                            (cfMitigated?.let { " [cf-mitigated=$it]" } ?: "")
+                    )
+                }
+                resp
+            } catch (e: java.io.IOException) {
+                Log.e("CloudStreamHttp", "${req.method} ${req.url} -> IOException: ${e.message}")
+                throw e
+            } catch (t: Throwable) {
+                Log.e("CloudStreamHttp", "${req.method} ${req.url} -> ${t::class.java.simpleName}: ${t.message}")
+                throw java.io.IOException(t)
+            }
+        }
+        .dns(object : okhttp3.Dns {
+            override fun lookup(hostname: String): List<java.net.InetAddress> =
+                okhttp3.Dns.SYSTEM.lookup(hostname).sortedBy { it is java.net.Inet6Address }
+        })
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(35, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -48,11 +75,17 @@ class CloudStreamManager(private val context: Context) {
         .proxySelector(object : ProxySelector() {
             override fun select(uri: URI?): List<Proxy> {
                 val proxy = HttpBridgeClient.globalProxyProvider?.invoke()
-                return if (proxy != null) listOf(proxy) else listOf(Proxy.NO_PROXY)
+                val shouldProxy = proxy != null && HttpBridgeClient.shouldUseProxyForHost(uri?.host)
+                return if (shouldProxy) listOf(proxy!!) else listOf(Proxy.NO_PROXY)
             }
             override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: java.io.IOException?) {}
         })
-        .build()
+        .proxyAuthenticator(HttpBridgeClient.buildGlobalProxyAuthenticator())
+        .build().also { client ->
+            HttpBridgeClient.registerProxyChangeListener {
+                client.connectionPool.evictAll()
+            }
+        }
 
     private val baseDir = File(context.filesDir, "cs3_plugins").apply { mkdirs() }
     private val repoCacheDir = File(baseDir, "repo_cache").apply { mkdirs() }
@@ -66,10 +99,20 @@ class CloudStreamManager(private val context: Context) {
     val installedPlugins: StateFlow<List<InstalledCs3Plugin>> = _installedPlugins.asStateFlow()
 
     private val loadedPluginIdsByInternalName = mutableMapOf<String, List<String>>()
+    private val hostToPluginId = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val repoPluginsMemoryCache = mutableMapOf<String, List<Cs3SitePlugin>>()
     private val openSettingsByKey = mutableMapOf<String, (Context) -> Unit>()
     private val _settingsCapableKeys = MutableStateFlow<Set<String>>(emptySet())
     val settingsCapableKeys: StateFlow<Set<String>> = _settingsCapableKeys.asStateFlow()
+
+    fun findPluginIdForHost(host: String): String? {
+        val clean = host.trim().lowercase()
+        if (clean.isBlank()) return null
+        hostToPluginId[clean]?.let { return it }
+        return hostToPluginId.entries.firstOrNull { (k, _) ->
+            clean == k || clean.endsWith(".$k")
+        }?.value
+    }
 
     fun hasOpenSettings(key: String): Boolean =
         openSettingsByKey.containsKey(key.trim().lowercase())
@@ -90,6 +133,9 @@ class CloudStreamManager(private val context: Context) {
         CloudStreamApp.context = context.applicationContext
         runCatching {
             app.baseClient = httpClient
+        }
+        runCatching {
+            com.lagradost.cloudstream3.insecureApp.baseClient = httpClient
         }
     }
 
@@ -382,6 +428,13 @@ class CloudStreamManager(private val context: Context) {
                 pluginKey = key,
                 version = "v${csManifest.version ?: record.version}"
             )
+            runCatching {
+                val mainHost = URI(api.mainUrl.trim()).host?.lowercase()
+                if (!mainHost.isNullOrBlank()) {
+                    hostToPluginId[mainHost] = wrapper.id
+                    hostToPluginId[mainHost.removePrefix("www.")] = wrapper.id
+                }
+            }
             val jkhxManifest = PluginManifest(
                 id = wrapper.id,
                 name = wrapper.name,
